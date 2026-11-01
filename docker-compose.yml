@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: tessera
+      POSTGRES_PASSWORD: tessera
+      POSTGRES_DB: tessera
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    command: uvicorn tessera.api.main:app --host 0.0.0.0 --port 8000
+    environment:
+      # tessera_app cannot bypass Row Level Security
+      TESSERA_DATABASE_URL: postgresql://tessera_app:tessera_app@postgres:5432/tessera
+      TESSERA_REDIS_URL: redis://redis:6379/0
+      TESSERA_DEV_AUTH: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: ./backend
+    command: python -m tessera.worker.main
+    environment:
+      # The worker writes the index, so it uses the owner role
+      TESSERA_ADMIN_DATABASE_URL: postgresql://tessera:tessera@postgres:5432/tessera
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:

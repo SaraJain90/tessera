@@ -1,0 +1,25 @@
+.PHONY: up down seed test lint fmt api worker
+
+up:            ## start Postgres, Redis, API and worker
+	docker compose up -d --build
+
+down:
+	docker compose down
+
+seed:          ## load the Aditi / Rahul / Zoya test workspace
+	cd backend && uv run python -m tessera.dev.seed
+
+test:
+	cd backend && uv run pytest -v
+
+lint:
+	cd backend && uv run ruff check . && uv run ruff format --check .
+
+fmt:
+	cd backend && uv run ruff format . && uv run ruff check --fix .
+
+api:           ## run the API locally with reload
+	cd backend && uv run uvicorn tessera.api.main:app --reload
+
+worker:
+	cd backend && uv run python -m tessera.worker.main
