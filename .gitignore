@@ -1,0 +1,60 @@
+# ── Secrets: never commit ──────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+client_secret*.json
+token*.json
+service-account*.json
+
+# ── Local AI assistant files ───────────────────────────
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+docs/plan.md
+
+# ── Python ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Node / Next.js (week 3) ────────────────────────────
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# ── Models and data (too big for git) ──────────────────
+models/
+*.onnx
+*.safetensors
+*.bin
+data/
+*.dump
+*.sql.gz
+
+# ── Eval and benchmark outputs ─────────────────────────
+evals/**/runs/
+evals/**/results/*.jsonl
+
+# ── Logs, editors, OS ──────────────────────────────────
+*.log
+.idea/
+.vscode/*
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
