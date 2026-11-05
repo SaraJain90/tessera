@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import AsyncIterator
 from uuid import UUID
 
 import pytest
@@ -12,15 +11,6 @@ from .conftest import connect_admin, requires_db
 pytestmark = requires_db
 
 MAX_ATTEMPTS = 5
-
-
-@pytest.fixture
-async def tenant_id(admin_conn: AsyncConnection) -> AsyncIterator[UUID]:
-    await admin_conn.execute("DELETE FROM change_events")
-    cur = await admin_conn.execute("INSERT INTO tenants (name) VALUES ('queue') RETURNING id")
-    tenant = (await cur.fetchone())["id"]
-    yield tenant
-    await admin_conn.execute("DELETE FROM tenants WHERE id = %s", (tenant,))
 
 
 async def add(

@@ -41,6 +41,8 @@ services:
   worker:
     build: ./backend
     command: python -m tessera.worker.main
+    # It exits when the database connection drops, and permission events must keep flowing
+    restart: unless-stopped
     environment:
       # The worker writes the index, so it uses the owner role
       TESSERA_ADMIN_DATABASE_URL: postgresql://tessera:tessera@postgres:5432/tessera

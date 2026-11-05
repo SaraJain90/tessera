@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 import pytest
 from psycopg import AsyncConnection
@@ -19,3 +20,12 @@ async def connect_admin() -> AsyncConnection:
 async def admin_conn() -> AsyncIterator[AsyncConnection]:
     async with await connect_admin() as conn:
         yield conn
+
+
+@pytest.fixture
+async def tenant_id(admin_conn: AsyncConnection) -> AsyncIterator[UUID]:
+    await admin_conn.execute("DELETE FROM change_events")
+    cur = await admin_conn.execute("INSERT INTO tenants (name) VALUES ('queue') RETURNING id")
+    tenant = (await cur.fetchone())["id"]
+    yield tenant
+    await admin_conn.execute("DELETE FROM tenants WHERE id = %s", (tenant,))
