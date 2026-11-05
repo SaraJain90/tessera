@@ -17,7 +17,8 @@ CREATE TABLE tenants (
 CREATE TABLE users (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    email       text NOT NULL,
+    -- UNIQUE is case-sensitive. Mixed case could create two users for one person.
+    email       text NOT NULL CHECK (email = lower(email)),
     google_id   text,
     notion_id   text,
     slack_id    text,
