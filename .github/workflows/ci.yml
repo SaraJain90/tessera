@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Without these, every database test skips and CI goes green without testing permissions.
+      TESSERA_DATABASE_URL: postgresql://tessera_app:tessera_app@localhost:5432/tessera
+      TESSERA_ADMIN_DATABASE_URL: postgresql://tessera:tessera@localhost:5432/tessera
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project backend --frozen
+      - run: make lint
+      # Compose applies infra/migrations on first start, the same way as a local database.
+      - run: docker compose up -d --wait postgres
+      - run: make test
