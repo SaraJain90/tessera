@@ -26,7 +26,7 @@ About 6 to 8 hours spread over 3 days. Do the steps in order. Never commit keys:
    export TESSERA_ADMIN_DATABASE_URL=postgresql://tessera:tessera@localhost:5432/tessera
    make test
    ```
-   Expect 37 passed.
+   Expect 52 passed.
 5. Open the Actions tab on GitHub. CI should go green on your first push.
 
 ## Day 2: free accounts
