@@ -9,7 +9,8 @@ down:
 seed:          ## load the Aditi / Rahul / Zoya test workspace
 	cd backend && uv run python -m tessera.dev.seed
 
-test:
+test:          ## stops the worker, which would claim the queue tests' events
+	-docker compose stop worker
 	cd backend && uv run pytest -v
 
 lint:

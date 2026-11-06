@@ -65,6 +65,9 @@ make lint && make test
 47 of them need Postgres and skip if the two database URLs are not set. CI sets both, so all 52
 run on every push.
 
+`make test` stops the worker container first, because a running worker claims the events the queue
+tests create. Start it again with `make up`.
+
 ## Layout
 
 | Path | Contents |
