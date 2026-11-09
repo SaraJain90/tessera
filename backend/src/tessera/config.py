@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,11 @@ class Settings(BaseSettings):
     dev_tenant_id: str = "00000000-0000-0000-0000-000000000001"
 
     max_event_attempts: int = 5
+
+    # The Drive crawl runs as the admin who connected Drive (docs/plan.md, Aditi in dev).
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_refresh_token: SecretStr | None = None
 
 
 @lru_cache

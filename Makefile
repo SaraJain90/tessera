@@ -1,4 +1,4 @@
-.PHONY: up down seed test lint fmt api worker
+.PHONY: up down seed test lint fmt google-login api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -18,6 +18,9 @@ lint:
 
 fmt:
 	cd backend && uv run ruff format . && uv run ruff check --fix .
+
+google-login:  ## save the Drive admin's refresh token to backend/.env
+	cd backend && uv run python -m tessera.dev.google_login
 
 api:           ## run the API locally with reload
 	cd backend && uv run uvicorn tessera.api.main:app --reload
