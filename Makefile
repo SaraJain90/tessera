@@ -1,4 +1,4 @@
-.PHONY: up down seed test lint fmt crawl drive-users google-login api worker
+.PHONY: up down seed test lint fmt compare crawl drive-users google-login api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -21,6 +21,9 @@ fmt:
 
 drive-users:   ## add Drive test users: make drive-users EMAILS="a@gmail.com b@gmail.com"
 	cd backend && uv run python -m tessera.dev.drive_users $(EMAILS)
+
+compare:       ## search as every Drive user: make compare Q="who is the title sponsor"
+	cd backend && uv run python -m tessera.dev.compare_users "$(Q)"
 
 crawl:         ## index the connected Drive into the Drive workspace tenant
 	cd backend && uv run python -m tessera.dev.crawl_drive
