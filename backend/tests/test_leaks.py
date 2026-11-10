@@ -1,11 +1,18 @@
+from dataclasses import replace
+from uuid import UUID
+
 import pytest
 from psycopg import AsyncConnection
 
 from tessera.acl.principals import load_identity, set_scope
+from tessera.connectors.base import SourcePrincipal
+from tessera.dev.drive_users import add_users
 from tessera.dev.seed import CORE_TEAM, RAHUL, TENANT, ZOYA
 from tessera.retrieval.keyword import keyword_search
+from tessera.worker.index import full_crawl
 
 from .conftest import requires_db
+from .test_index import FakeDrive, doc
 
 pytestmark = requires_db
 
@@ -78,3 +85,34 @@ async def test_deleted_document_leaves_search(
         await admin_conn.execute(
             "UPDATE documents SET deleted_at = NULL WHERE external_id = 'doc-public-faq'"
         )
+
+
+async def test_crawled_docs_follow_drive_sharing(
+    app_conn: AsyncConnection, admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    await add_users(admin_conn, tenant_id, ["aditi@gmail.com", "rahul@gmail.com", "zoya@gmail.com"])
+    link_shared = replace(
+        doc("faq"), acl=(SourcePrincipal("user", "aditi@gmail.com"), SourcePrincipal("link"))
+    )
+    drive = FakeDrive(
+        [
+            doc("contract", "aditi@gmail.com"),
+            doc("budget", "aditi@gmail.com", "rahul@gmail.com"),
+            doc("welcome", "aditi@gmail.com", "rahul@gmail.com", "zoya@gmail.com"),
+            link_shared,
+            doc("stranger-only", "friend@gmail.com"),
+        ]
+    )
+    await full_crawl(admin_conn, drive, tenant_id)
+
+    async def visible_to(email: str) -> list[str]:
+        identity = await load_identity(app_conn, tenant_id, email)
+        assert identity is not None
+        await set_scope(app_conn, identity)
+        # No WHERE clause: Row Level Security alone decides what comes back.
+        cur = await app_conn.execute("SELECT external_id FROM documents ORDER BY external_id")
+        return [r["external_id"] for r in await cur.fetchall()]
+
+    assert await visible_to("aditi@gmail.com") == ["budget", "contract", "faq", "welcome"]
+    assert await visible_to("rahul@gmail.com") == ["budget", "welcome"]
+    assert await visible_to("zoya@gmail.com") == ["welcome"]

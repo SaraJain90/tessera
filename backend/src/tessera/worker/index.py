@@ -1,0 +1,80 @@
+import hashlib
+from uuid import UUID
+
+from psycopg import AsyncConnection
+
+from tessera.acl.doc_principals import doc_principals, load_directory
+from tessera.connectors.base import Source, SourceDocument
+from tessera.connectors.google_drive import GoogleDrive
+
+
+async def save_document(
+    conn: AsyncConnection, tenant_id: UUID, doc: SourceDocument, principals: list[str]
+) -> UUID:
+    """Upsert the document and replace its ACL. Call inside a transaction."""
+    cur = await conn.execute(
+        """
+        INSERT INTO documents
+            (tenant_id, source, external_id, title, url, parent_ids, content_hash, updated_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (tenant_id, source, external_id) DO UPDATE SET
+            title = EXCLUDED.title,
+            url = EXCLUDED.url,
+            parent_ids = EXCLUDED.parent_ids,
+            content_hash = EXCLUDED.content_hash,
+            updated_at = EXCLUDED.updated_at,
+            deleted_at = NULL
+        RETURNING id
+        """,
+        (
+            tenant_id,
+            doc.source,
+            doc.external_id,
+            doc.title,
+            doc.url,
+            list(doc.parent_ids),
+            hashlib.sha256(doc.text.encode()).hexdigest(),
+            doc.updated_at,
+        ),
+    )
+    doc_id = (await cur.fetchone())["id"]
+    await conn.execute("DELETE FROM doc_acl WHERE doc_id = %s", (doc_id,))
+    async with conn.cursor() as cur:
+        await cur.executemany(
+            "INSERT INTO doc_acl (doc_id, tenant_id, principal) VALUES (%s, %s, %s)",
+            [(doc_id, tenant_id, p) for p in principals],
+        )
+    return doc_id
+
+
+async def mark_missing_deleted(
+    conn: AsyncConnection, tenant_id: UUID, source: Source, seen: list[str]
+) -> int:
+    """Tombstone documents a full crawl no longer found, and drop their chunks."""
+    cur = await conn.execute(
+        """
+        UPDATE documents SET deleted_at = now()
+        WHERE tenant_id = %s AND source = %s AND deleted_at IS NULL
+          AND NOT (external_id = ANY(%s))
+        RETURNING id
+        """,
+        (tenant_id, source, seen),
+    )
+    gone = [r["id"] for r in await cur.fetchall()]
+    if gone:
+        await conn.execute("DELETE FROM chunks WHERE doc_id = ANY(%s)", (gone,))
+    return len(gone)
+
+
+async def full_crawl(conn: AsyncConnection, drive: GoogleDrive, tenant_id: UUID) -> tuple[int, int]:
+    """Index every document the connector returns. Returns (saved, tombstoned)."""
+    directory = await load_directory(conn, tenant_id, drive.source)
+    seen: list[str] = []
+    async for doc in drive.crawl():
+        async with conn.transaction():
+            await save_document(conn, tenant_id, doc, doc_principals(doc.acl, directory))
+        seen.append(doc.external_id)
+    # Only reached when the whole crawl succeeded, so a failed run never deletes anything.
+    async with conn.transaction():
+        removed = await mark_missing_deleted(conn, tenant_id, drive.source, seen)
+    return len(seen), removed
