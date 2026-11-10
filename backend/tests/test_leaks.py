@@ -116,3 +116,31 @@ async def test_crawled_docs_follow_drive_sharing(
     assert await visible_to("aditi@gmail.com") == ["budget", "contract", "faq", "welcome"]
     assert await visible_to("rahul@gmail.com") == ["budget", "welcome"]
     assert await visible_to("zoya@gmail.com") == ["welcome"]
+
+
+@pytest.mark.parametrize(
+    ("email", "expected"),
+    [
+        ("aditi@gmail.com", ["budget", "contract"]),
+        ("rahul@gmail.com", ["budget"]),
+        ("zoya@gmail.com", []),
+    ],
+)
+async def test_crawled_chunks_are_searchable_only_by_permitted_users(
+    app_conn: AsyncConnection,
+    admin_conn: AsyncConnection,
+    tenant_id: UUID,
+    email: str,
+    expected: list[str],
+) -> None:
+    await add_users(admin_conn, tenant_id, ["aditi@gmail.com", "rahul@gmail.com", "zoya@gmail.com"])
+    drive = FakeDrive(
+        [doc("contract", "aditi@gmail.com"), doc("budget", "aditi@gmail.com", "rahul@gmail.com")]
+    )
+    await full_crawl(admin_conn, drive, tenant_id)
+
+    identity = await load_identity(app_conn, tenant_id, email)
+    assert identity is not None
+    principals = await set_scope(app_conn, identity)
+    hits = await keyword_search(app_conn, tenant_id=tenant_id, principals=principals, query="text")
+    assert sorted(h.title for h in hits) == expected

@@ -6,12 +6,13 @@ from psycopg import AsyncConnection
 from tessera.acl.doc_principals import doc_principals, load_directory
 from tessera.connectors.base import Source, SourceDocument
 from tessera.connectors.google_drive import GoogleDrive
+from tessera.worker.chunker import chunk_text
 
 
 async def save_document(
     conn: AsyncConnection, tenant_id: UUID, doc: SourceDocument, principals: list[str]
 ) -> UUID:
-    """Upsert the document and replace its ACL. Call inside a transaction."""
+    """Upsert the document and replace its ACL and chunks. Call inside a transaction."""
     cur = await conn.execute(
         """
         INSERT INTO documents
@@ -43,6 +44,17 @@ async def save_document(
         await cur.executemany(
             "INSERT INTO doc_acl (doc_id, tenant_id, principal) VALUES (%s, %s, %s)",
             [(doc_id, tenant_id, p) for p in principals],
+        )
+        # Same transaction as doc_acl, so a chunk never carries stale principals.
+        # TODO(week 5): keep chunks whose span_hash is unchanged, so they skip re-embedding.
+        await cur.execute("DELETE FROM chunks WHERE doc_id = %s", (doc_id,))
+        await cur.executemany(
+            "INSERT INTO chunks (doc_id, tenant_id, ord, text, span_hash, principals) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            [
+                (doc_id, tenant_id, c.ord, c.text, c.span_hash, principals)
+                for c in chunk_text(doc.text)
+            ],
         )
     return doc_id
 
