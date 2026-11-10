@@ -1,4 +1,4 @@
-.PHONY: up down seed test lint fmt google-login api worker
+.PHONY: up down seed test lint fmt drive-users google-login api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -18,6 +18,9 @@ lint:
 
 fmt:
 	cd backend && uv run ruff format . && uv run ruff check --fix .
+
+drive-users:   ## add Drive test users: make drive-users EMAILS="a@gmail.com b@gmail.com"
+	cd backend && uv run python -m tessera.dev.drive_users $(EMAILS)
 
 google-login:  ## save the Drive admin's refresh token to backend/.env
 	cd backend && uv run python -m tessera.dev.google_login
