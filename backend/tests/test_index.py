@@ -6,6 +6,7 @@ from psycopg import AsyncConnection
 
 from tessera.connectors.base import SourceDocument, SourcePrincipal
 from tessera.dev.drive_users import add_users
+from tessera.retrieval.embedder import DIMENSIONS
 from tessera.worker.index import full_crawl
 
 from .conftest import requires_db
@@ -22,6 +23,11 @@ class FakeDrive:
     async def crawl(self) -> AsyncIterator[SourceDocument]:
         for doc in self.docs:
             yield doc
+
+
+class FakeEmbedder:
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[1.0] + [0.0] * (DIMENSIONS - 1) for _ in texts]
 
 
 def doc(external_id: str, *emails: str) -> SourceDocument:
@@ -54,9 +60,14 @@ async def test_crawling_twice_keeps_one_row_and_latest_acl(
 ) -> None:
     await add_users(admin_conn, tenant_id, ["aditi@gmail.com", "rahul@gmail.com"])
     await full_crawl(
-        admin_conn, FakeDrive([doc("budget", "aditi@gmail.com", "rahul@gmail.com")]), tenant_id
+        admin_conn,
+        FakeDrive([doc("budget", "aditi@gmail.com", "rahul@gmail.com")]),
+        FakeEmbedder(),
+        tenant_id,
     )
-    await full_crawl(admin_conn, FakeDrive([doc("budget", "aditi@gmail.com")]), tenant_id)
+    await full_crawl(
+        admin_conn, FakeDrive([doc("budget", "aditi@gmail.com")]), FakeEmbedder(), tenant_id
+    )
 
     assert await docs_in(admin_conn, tenant_id) == {"budget": 1}
 
@@ -66,12 +77,30 @@ async def test_doc_missing_from_next_crawl_is_marked_deleted(
 ) -> None:
     await add_users(admin_conn, tenant_id, ["aditi@gmail.com"])
     await full_crawl(
-        admin_conn, FakeDrive([doc("a", "aditi@gmail.com"), doc("b", "aditi@gmail.com")]), tenant_id
+        admin_conn,
+        FakeDrive([doc("a", "aditi@gmail.com"), doc("b", "aditi@gmail.com")]),
+        FakeEmbedder(),
+        tenant_id,
     )
 
     saved, removed = await full_crawl(
-        admin_conn, FakeDrive([doc("a", "aditi@gmail.com")]), tenant_id
+        admin_conn, FakeDrive([doc("a", "aditi@gmail.com")]), FakeEmbedder(), tenant_id
     )
 
     assert (saved, removed) == (1, 1)
     assert await docs_in(admin_conn, tenant_id) == {"a": 1}
+
+
+async def test_every_saved_chunk_has_an_embedding(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    await add_users(admin_conn, tenant_id, ["aditi@gmail.com"])
+    await full_crawl(
+        admin_conn, FakeDrive([doc("a", "aditi@gmail.com")]), FakeEmbedder(), tenant_id
+    )
+
+    cur = await admin_conn.execute(
+        "SELECT count(*) AS n, count(embedding) AS embedded FROM chunks WHERE tenant_id = %s",
+        (tenant_id,),
+    )
+    assert await cur.fetchone() == {"n": 1, "embedded": 1}

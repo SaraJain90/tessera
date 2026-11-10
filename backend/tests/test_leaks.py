@@ -12,7 +12,7 @@ from tessera.retrieval.keyword import keyword_search
 from tessera.worker.index import full_crawl
 
 from .conftest import requires_db
-from .test_index import FakeDrive, doc
+from .test_index import FakeDrive, FakeEmbedder, doc
 
 pytestmark = requires_db
 
@@ -103,7 +103,7 @@ async def test_crawled_docs_follow_drive_sharing(
             doc("stranger-only", "friend@gmail.com"),
         ]
     )
-    await full_crawl(admin_conn, drive, tenant_id)
+    await full_crawl(admin_conn, drive, FakeEmbedder(), tenant_id)
 
     async def visible_to(email: str) -> list[str]:
         identity = await load_identity(app_conn, tenant_id, email)
@@ -137,7 +137,7 @@ async def test_crawled_chunks_are_searchable_only_by_permitted_users(
     drive = FakeDrive(
         [doc("contract", "aditi@gmail.com"), doc("budget", "aditi@gmail.com", "rahul@gmail.com")]
     )
-    await full_crawl(admin_conn, drive, tenant_id)
+    await full_crawl(admin_conn, drive, FakeEmbedder(), tenant_id)
 
     identity = await load_identity(app_conn, tenant_id, email)
     assert identity is not None

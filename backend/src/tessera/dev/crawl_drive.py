@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from tessera.config import get_settings
 from tessera.connectors.google_drive import GoogleDrive
 from tessera.dev.drive_users import DRIVE_TENANT
+from tessera.retrieval.embedder import Embedder
 from tessera.worker.index import full_crawl
 
 log = logging.getLogger("tessera.crawl_drive")
@@ -34,7 +35,7 @@ async def crawl() -> None:
             settings.google_client_secret.get_secret_value(),
             settings.google_refresh_token.get_secret_value(),
         )
-        saved, removed = await full_crawl(conn, drive, DRIVE_TENANT)
+        saved, removed = await full_crawl(conn, drive, Embedder(), DRIVE_TENANT)
     log.info("saved %d docs, marked %d as deleted", saved, removed)
 
 

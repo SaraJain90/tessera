@@ -6,11 +6,17 @@ from psycopg import AsyncConnection
 from tessera.acl.doc_principals import doc_principals, load_directory
 from tessera.connectors.base import Source, SourceDocument
 from tessera.connectors.google_drive import GoogleDrive
-from tessera.worker.chunker import chunk_text
+from tessera.retrieval.embedder import Embedder
+from tessera.worker.chunker import Chunk, chunk_text
 
 
 async def save_document(
-    conn: AsyncConnection, tenant_id: UUID, doc: SourceDocument, principals: list[str]
+    conn: AsyncConnection,
+    tenant_id: UUID,
+    doc: SourceDocument,
+    principals: list[str],
+    chunks: list[Chunk],
+    embeddings: list[list[float]],
 ) -> UUID:
     """Upsert the document and replace its ACL and chunks. Call inside a transaction."""
     cur = await conn.execute(
@@ -49,11 +55,11 @@ async def save_document(
         # TODO(week 5): keep chunks whose span_hash is unchanged, so they skip re-embedding.
         await cur.execute("DELETE FROM chunks WHERE doc_id = %s", (doc_id,))
         await cur.executemany(
-            "INSERT INTO chunks (doc_id, tenant_id, ord, text, span_hash, principals) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
+            "INSERT INTO chunks (doc_id, tenant_id, ord, text, span_hash, principals, embedding) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
             [
-                (doc_id, tenant_id, c.ord, c.text, c.span_hash, principals)
-                for c in chunk_text(doc.text)
+                (doc_id, tenant_id, c.ord, c.text, c.span_hash, principals, _vector(e))
+                for c, e in zip(chunks, embeddings, strict=True)
             ],
         )
     return doc_id
@@ -78,15 +84,26 @@ async def mark_missing_deleted(
     return len(gone)
 
 
-async def full_crawl(conn: AsyncConnection, drive: GoogleDrive, tenant_id: UUID) -> tuple[int, int]:
+async def full_crawl(
+    conn: AsyncConnection, drive: GoogleDrive, embedder: Embedder, tenant_id: UUID
+) -> tuple[int, int]:
     """Index every document the connector returns. Returns (saved, tombstoned)."""
     directory = await load_directory(conn, tenant_id, drive.source)
     seen: list[str] = []
     async for doc in drive.crawl():
+        chunks = chunk_text(doc.text)
+        # Embedding is slow, so it happens before the transaction opens and holds no locks.
+        embeddings = await embedder.embed([c.text for c in chunks])
         async with conn.transaction():
-            await save_document(conn, tenant_id, doc, doc_principals(doc.acl, directory))
+            await save_document(
+                conn, tenant_id, doc, doc_principals(doc.acl, directory), chunks, embeddings
+            )
         seen.append(doc.external_id)
     # Only reached when the whole crawl succeeded, so a failed run never deletes anything.
     async with conn.transaction():
         removed = await mark_missing_deleted(conn, tenant_id, drive.source, seen)
     return len(seen), removed
+
+
+def _vector(values: list[float]) -> str:
+    return "[" + ",".join(map(str, values)) + "]"
