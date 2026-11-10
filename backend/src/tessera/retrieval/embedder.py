@@ -50,3 +50,8 @@ class Embedder:
             cls = hidden[:, 0]
             vectors.extend((cls / np.linalg.norm(cls, axis=1, keepdims=True)).tolist())
         return vectors
+
+
+def vector_literal(values: list[float]) -> str:
+    """pgvector's text format, so psycopg needs no vector adapter."""
+    return "[" + ",".join(map(str, values)) + "]"

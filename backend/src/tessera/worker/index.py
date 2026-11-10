@@ -6,7 +6,7 @@ from psycopg import AsyncConnection
 from tessera.acl.doc_principals import doc_principals, load_directory
 from tessera.connectors.base import Source, SourceDocument
 from tessera.connectors.google_drive import GoogleDrive
-from tessera.retrieval.embedder import Embedder
+from tessera.retrieval.embedder import Embedder, vector_literal
 from tessera.worker.chunker import Chunk, chunk_text
 
 
@@ -58,7 +58,7 @@ async def save_document(
             "INSERT INTO chunks (doc_id, tenant_id, ord, text, span_hash, principals, embedding) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
             [
-                (doc_id, tenant_id, c.ord, c.text, c.span_hash, principals, _vector(e))
+                (doc_id, tenant_id, c.ord, c.text, c.span_hash, principals, vector_literal(e))
                 for c, e in zip(chunks, embeddings, strict=True)
             ],
         )
@@ -103,7 +103,3 @@ async def full_crawl(
     async with conn.transaction():
         removed = await mark_missing_deleted(conn, tenant_id, drive.source, seen)
     return len(seen), removed
-
-
-def _vector(values: list[float]) -> str:
-    return "[" + ",".join(map(str, values)) + "]"
