@@ -3,12 +3,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from tessera.dev.google_login import (
-    LoginError,
-    authorization_url,
-    code_from_callback,
-    set_env_value,
-)
+from tessera.dev.google_login import authorization_url
+from tessera.dev.oauth import LoginError, code_from_callback, set_env_value
 
 CALLBACK = "/auth/google/callback"
 
