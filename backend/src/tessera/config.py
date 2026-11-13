@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_refresh_token: SecretStr | None = None
 
+    # The Notion crawl reads the pages the admin picked at install (docs/decisions/0006).
+    notion_client_id: str | None = None
+    notion_client_secret: SecretStr | None = None
+    notion_refresh_token: SecretStr | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
