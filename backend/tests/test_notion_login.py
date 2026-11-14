@@ -15,16 +15,18 @@ def _result(payload: dict, is_error: bool = False) -> CallToolResult:
 
 
 def test_member_email_is_read_from_get_self_and_lowercased() -> None:
-    assert member_email(_result({"email": "Rahul@Gmail.com"})) == "rahul@gmail.com"
+    payload = {"user": {"email": "Rahul@Gmail.com"}, "workspace": {}}
+    assert member_email(_result(payload)) == "rahul@gmail.com"
 
 
 def test_member_email_inside_person_is_found() -> None:
-    assert member_email(_result({"person": {"email": "aditi@gmail.com"}})) == "aditi@gmail.com"
+    payload = {"user": {"person": {"email": "aditi@gmail.com"}}, "workspace": {}}
+    assert member_email(_result(payload)) == "aditi@gmail.com"
 
 
 def test_get_self_without_email_is_rejected() -> None:
     with pytest.raises(LoginError, match="no email"):
-        member_email(_result({"name": "Rahul"}))
+        member_email(_result({"user": {"name": "Rahul"}, "workspace": {}}))
 
 
 def test_failed_get_self_is_rejected() -> None:

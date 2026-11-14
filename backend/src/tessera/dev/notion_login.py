@@ -82,9 +82,12 @@ def member_email(result: CallToolResult) -> str:
     if not isinstance(payload, dict):
         text = next((c.text for c in result.content if isinstance(c, TextContent)), "{}")
         payload = json.loads(text)
-    email = payload.get("email") or payload.get("person", {}).get("email")
+    # Shaped like {"user": {...}, "workspace": {...}}. The user follows Notion's user object,
+    # where a person's email sits under "person".
+    user = payload.get("user", {})
+    email = user.get("email") or user.get("person", {}).get("email")
     if not email:
-        raise LoginError(f"notion-get-self returned no email, only {sorted(payload)}")
+        raise LoginError(f"notion-get-self returned no email, user has only {sorted(user)}")
     return email.lower()
 
 
@@ -114,7 +117,9 @@ async def login() -> None:
         httpx2.AsyncClient(auth=provider, timeout=httpx2.Timeout(30, read=300)) as http,
         Client(streamable_http_client(MCP_URL, http_client=http)) as client,
     ):
-        email = member_email(await client.call_tool("notion-get-self", {}))
+        get_self = await client.call_tool("notion-get-self", {})
+    # Parsed outside the session, which would wrap a LoginError in an exception group.
+    email = member_email(get_self)
 
     if browser.tokens is None or not browser.tokens.refresh_token:
         raise LoginError("notion returned no refresh token")
