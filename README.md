@@ -1,13 +1,15 @@
 # Tessera
 
-Permission-aware search over a team's Google Drive, Notion and Slack. Each user only retrieves
-content they can open at the source.
+Permission-aware search for communities such as open-source projects and clubs, over their
+Google Drive and Notion records, GitHub and Discord. Each user only retrieves content they can
+open at the source.
 
 ## Status
 
 Week 1 of 10. Tessera crawls Google Drive with each file's sharing, chunks the text, embeds it
 with BGE-M3 and searches by keyword or meaning, with permissions enforced in both. There are no
-LLM answers, UI, incremental sync or Notion yet. The README reports numbers as they are measured.
+LLM answers, UI, incremental sync, Discord or GitHub yet. The README reports numbers as they are
+measured.
 
 ## How permissions work
 
