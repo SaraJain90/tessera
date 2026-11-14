@@ -1,4 +1,4 @@
-.PHONY: up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login api worker
+.PHONY: up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -33,6 +33,9 @@ notion-install: ## connect the admin's Notion pages for the crawl, run once
 
 notion-login:  ## connect one member's Notion MCP to check their access, run once per member
 	cd backend && uv run python -m tessera.dev.notion_login
+
+notion-access: ## show which connected member can open each installed page, with fetch latency
+	cd backend && uv run python -m tessera.dev.notion_access
 
 google-login:  ## save the Drive admin's refresh token to backend/.env
 	cd backend && uv run python -m tessera.dev.google_login
