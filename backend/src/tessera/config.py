@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     notion_client_id: str | None = None
     notion_client_secret: SecretStr | None = None
     notion_refresh_token: SecretStr | None = None
+    notion_workspace_id: str | None = None
 
     # Each member's Notion MCP refresh token, keyed by email. The client is registered once.
     # TODO(week 3): move to the database, encrypted, when members connect from the UI.
