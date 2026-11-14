@@ -7,7 +7,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from tessera.config import get_settings
-from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_code
+from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_redirect
 
 log = logging.getLogger("tessera.notion_install")
 
@@ -58,13 +58,13 @@ async def install() -> None:
         "Open this link as the workspace admin and pick the pages Tessera should index:\n\n%s\n",
         authorization_url(settings.notion_client_id, state),
     )
-    code = await wait_for_code(
+    params = await wait_for_redirect(
         state, CALLBACK_PATH, "Tessera can index the pages you picked. You can close this tab."
     )
     async with httpx.AsyncClient(timeout=10) as client:
         token = await exchange_code(
             client,
-            code,
+            params["code"],
             settings.notion_client_id,
             settings.notion_client_secret.get_secret_value(),
         )

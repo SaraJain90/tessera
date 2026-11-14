@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from tessera.dev.google_login import authorization_url
-from tessera.dev.oauth import LoginError, code_from_callback, set_env_value
+from tessera.dev.oauth import LoginError, redirect_params, set_env_value
 
 CALLBACK = "/auth/google/callback"
 
@@ -16,18 +16,20 @@ def test_login_asks_for_read_only_offline_access() -> None:
     assert query["state"] == ["state-1"]
 
 
-def test_callback_returns_code_when_state_matches() -> None:
-    assert code_from_callback(f"{CALLBACK}?state=s1&code=abc", "s1") == "abc"
+def test_callback_returns_code_and_issuer_when_state_matches() -> None:
+    params = redirect_params(f"{CALLBACK}?state=s1&code=abc&iss=https://idp", "s1")
+    assert params["code"] == "abc"
+    assert params["iss"] == "https://idp"
 
 
 def test_callback_with_foreign_state_is_rejected() -> None:
     with pytest.raises(LoginError, match="state"):
-        code_from_callback(f"{CALLBACK}?state=attacker&code=abc", "s1")
+        redirect_params(f"{CALLBACK}?state=attacker&code=abc", "s1")
 
 
 def test_refused_consent_is_reported() -> None:
     with pytest.raises(LoginError, match="access_denied"):
-        code_from_callback(f"{CALLBACK}?error=access_denied&state=s1", "s1")
+        redirect_params(f"{CALLBACK}?error=access_denied&state=s1", "s1")
 
 
 def test_saving_token_replaces_only_its_own_line(tmp_path: Path) -> None:

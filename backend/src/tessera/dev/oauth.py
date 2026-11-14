@@ -12,22 +12,24 @@ class LoginError(Exception):
     pass
 
 
-def code_from_callback(target: str, expected_state: str) -> str:
-    query = parse_qs(urlsplit(target).query)
+def redirect_params(target: str, expected_state: str) -> dict[str, str]:
+    """The redirect's query parameters, once it is known to carry a code for this login."""
+    query = {key: values[0] for key, values in parse_qs(urlsplit(target).query).items()}
     if "error" in query:
-        raise LoginError(f"access refused: {query['error'][0]}")
+        raise LoginError(f"access refused: {query['error']}")
     # A redirect without our state was not started by this run, so its code is not trusted.
-    if not secrets.compare_digest(query.get("state", [""])[0], expected_state):
+    if not secrets.compare_digest(query.get("state", ""), expected_state):
         raise LoginError("state does not match this login")
-    code = query.get("code", [""])[0]
-    if not code:
+    if not query.get("code"):
         raise LoginError("redirect has no authorization code")
-    return code
+    return query
 
 
-async def wait_for_code(expected_state: str, callback_path: str, success: str) -> str:
-    """Serve one OAuth redirect on localhost:8000 and return its authorization code."""
-    result: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+async def wait_for_redirect(
+    expected_state: str, callback_path: str, success: str
+) -> dict[str, str]:
+    """Serve one OAuth redirect on localhost:8000 and return its query parameters."""
+    result: asyncio.Future[dict[str, str]] = asyncio.get_running_loop().create_future()
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         parts = (await reader.readline()).decode("latin-1").split()
@@ -36,7 +38,7 @@ async def wait_for_code(expected_state: str, callback_path: str, success: str) -
             await _respond(writer, "404 Not Found", "Not found")
             return
         try:
-            result.set_result(code_from_callback(target, expected_state))
+            result.set_result(redirect_params(target, expected_state))
         except LoginError as exc:
             result.set_exception(exc)
             await _respond(writer, "400 Bad Request", f"Login failed: {exc}")

@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from tessera.config import get_settings
-from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_code
+from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_redirect
 
 log = logging.getLogger("tessera.google_login")
 
@@ -77,13 +77,13 @@ async def login() -> None:
         "Open this link and sign in as the Drive admin:\n\n%s\n",
         authorization_url(settings.google_client_id, state),
     )
-    code = await wait_for_code(
+    params = await wait_for_redirect(
         state, CALLBACK_PATH, "Tessera can read this Drive now. You can close this tab."
     )
     async with httpx.AsyncClient(timeout=10) as client:
         refresh_token, access_token = await exchange_code(
             client,
-            code,
+            params["code"],
             settings.google_client_id,
             settings.google_client_secret.get_secret_value(),
         )
