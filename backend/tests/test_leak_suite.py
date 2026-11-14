@@ -15,6 +15,7 @@ from tessera.acl.principals import load_identity, set_scope
 from tessera.connectors.base import Source, SourceDocument, SourcePrincipal
 from tessera.dev.drive_users import add_users
 from tessera.retrieval.embedder import DIMENSIONS
+from tessera.retrieval.hybrid import hybrid_search
 from tessera.retrieval.keyword import Hit, keyword_search
 from tessera.retrieval.vector import vector_search
 from tessera.worker.index import full_crawl
@@ -262,7 +263,7 @@ async def community() -> AsyncIterator[UUID]:
 
 
 async def retrieve(conn: AsyncConnection, tenant_id: UUID, email: str, query: str) -> list[Hit]:
-    """Both retrieval paths, scoped the way the API scopes a request."""
+    """Every retrieval path, scoped the way the API scopes a request."""
     identity = await load_identity(conn, tenant_id, email)
     assert identity is not None
     principals = await set_scope(conn, identity)
@@ -270,7 +271,14 @@ async def retrieve(conn: AsyncConnection, tenant_id: UUID, email: str, query: st
     by_vector = await vector_search(
         conn, tenant_id=tenant_id, principals=principals, embedding=word_vector(query)
     )
-    return by_keyword + by_vector
+    fused = await hybrid_search(
+        conn,
+        tenant_id=tenant_id,
+        principals=principals,
+        query=query,
+        embedding=word_vector(query),
+    )
+    return by_keyword + by_vector + fused
 
 
 def readable_by(email: str) -> set[str]:
