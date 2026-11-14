@@ -4,8 +4,7 @@ from uuid import UUID
 from psycopg import AsyncConnection
 
 from tessera.acl.doc_principals import doc_principals, load_directory
-from tessera.connectors.base import Source, SourceDocument
-from tessera.connectors.google_drive import GoogleDrive
+from tessera.connectors.base import Crawler, Source, SourceDocument
 from tessera.retrieval.embedder import Embedder, vector_literal
 from tessera.worker.chunker import Chunk, chunk_text
 
@@ -85,12 +84,12 @@ async def mark_missing_deleted(
 
 
 async def full_crawl(
-    conn: AsyncConnection, drive: GoogleDrive, embedder: Embedder, tenant_id: UUID
+    conn: AsyncConnection, connector: Crawler, embedder: Embedder, tenant_id: UUID
 ) -> tuple[int, int]:
     """Index every document the connector returns. Returns (saved, tombstoned)."""
-    directory = await load_directory(conn, tenant_id, drive.source)
+    directory = await load_directory(conn, tenant_id, connector.source)
     seen: list[str] = []
-    async for doc in drive.crawl():
+    async for doc in connector.crawl():
         chunks = chunk_text(doc.text)
         # Embedding is slow, so it happens before the transaction opens and holds no locks.
         embeddings = await embedder.embed([c.text for c in chunks])
@@ -101,5 +100,5 @@ async def full_crawl(
         seen.append(doc.external_id)
     # Only reached when the whole crawl succeeded, so a failed run never deletes anything.
     async with conn.transaction():
-        removed = await mark_missing_deleted(conn, tenant_id, drive.source, seen)
+        removed = await mark_missing_deleted(conn, tenant_id, connector.source, seen)
     return len(seen), removed

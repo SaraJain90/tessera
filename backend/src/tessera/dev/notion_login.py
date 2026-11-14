@@ -18,11 +18,11 @@ from mcp_types import CallToolResult, TextContent
 from pydantic import SecretStr
 
 from tessera.config import get_settings
+from tessera.connectors.notion import MCP_URL
 from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_redirect
 
 log = logging.getLogger("tessera.notion_login")
 
-MCP_URL = "https://mcp.notion.com/mcp"
 REDIRECT_URI = "http://localhost:8000/auth/notion/mcp/callback"
 CALLBACK_PATH = urlsplit(REDIRECT_URI).path
 CLIENT_KEY = "TESSERA_NOTION_MCP_CLIENT"
@@ -74,8 +74,8 @@ class BrowserLogin:
         )
 
 
-def member_email(result: CallToolResult) -> str:
-    """The signed-in member's email, which must match their Tessera account."""
+def member_identity(result: CallToolResult) -> tuple[str, dict[str, str]]:
+    """The signed-in member's email and the workspace their token is for."""
     if result.is_error:
         raise LoginError("notion-get-self failed")
     payload: Any = result.structured_content
@@ -88,7 +88,16 @@ def member_email(result: CallToolResult) -> str:
     email = user.get("email") or user.get("person", {}).get("email")
     if not email:
         raise LoginError(f"notion-get-self returned no email, user has only {sorted(user)}")
-    return email.lower()
+    return email.lower(), payload.get("workspace", {})
+
+
+def check_workspace(workspace: dict[str, str], installed_id: str) -> None:
+    """A token for another workspace would deny every page, so refuse it at login."""
+    if workspace.get("id", "").replace("-", "") != installed_id.replace("-", ""):
+        raise LoginError(
+            f"signed in to {workspace.get('name')!r}, not the workspace Tessera is installed in. "
+            "Pick that workspace on the Notion consent screen"
+        )
 
 
 def with_token(tokens: dict[str, SecretStr], email: str, refresh_token: str) -> str:
@@ -100,6 +109,8 @@ def with_token(tokens: dict[str, SecretStr], email: str, refresh_token: str) -> 
 
 async def login() -> None:
     settings = get_settings()
+    if not settings.notion_workspace_id:
+        raise LoginError("no Notion install yet, run `make notion-install` as the admin first")
     client_info = (
         OAuthClientInformationFull.model_validate_json(settings.notion_mcp_client)
         if settings.notion_mcp_client
@@ -119,7 +130,8 @@ async def login() -> None:
     ):
         get_self = await client.call_tool("notion-get-self", {})
     # Parsed outside the session, which would wrap a LoginError in an exception group.
-    email = member_email(get_self)
+    email, workspace = member_identity(get_self)
+    check_workspace(workspace, settings.notion_workspace_id)
 
     if browser.tokens is None or not browser.tokens.refresh_token:
         raise LoginError("notion returned no refresh token")
@@ -130,7 +142,7 @@ async def login() -> None:
         TOKENS_KEY,
         with_token(settings.notion_mcp_tokens, email, browser.tokens.refresh_token),
     )
-    log.info("Saved a Notion MCP refresh token for %s", email)
+    log.info("Saved a Notion MCP refresh token for %s in %r", email, workspace.get("name"))
 
 
 def main() -> None:

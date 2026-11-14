@@ -7,16 +7,17 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from tessera.config import get_settings
+from tessera.connectors.notion import TOKEN_URL
 from tessera.dev.oauth import ENV_FILE, LoginError, set_env_value, wait_for_redirect
 
 log = logging.getLogger("tessera.notion_install")
 
 AUTH_URL = "https://api.notion.com/v1/oauth/authorize"
-TOKEN_URL = "https://api.notion.com/v1/oauth/token"
 # Must match the redirect URI registered on the Notion connection exactly.
 REDIRECT_URI = "http://localhost:8000/auth/notion/callback"
 CALLBACK_PATH = urlsplit(REDIRECT_URI).path
 REFRESH_TOKEN_KEY = "TESSERA_NOTION_REFRESH_TOKEN"
+WORKSPACE_KEY = "TESSERA_NOTION_WORKSPACE_ID"
 
 
 def authorization_url(client_id: str, state: str) -> str:
@@ -69,6 +70,8 @@ async def install() -> None:
             settings.notion_client_secret.get_secret_value(),
         )
     set_env_value(ENV_FILE, REFRESH_TOKEN_KEY, token["refresh_token"])
+    # Member logins are checked against this, since a member can sign in to any workspace.
+    set_env_value(ENV_FILE, WORKSPACE_KEY, token["workspace_id"])
     log.info("Saved the crawl's refresh token for workspace %r", token.get("workspace_name"))
 
 

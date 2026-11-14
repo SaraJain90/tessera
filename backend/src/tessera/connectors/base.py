@@ -41,11 +41,13 @@ class ChangePage:
     next_cursor: str
 
 
-class Connector(Protocol):
+class Crawler(Protocol):
     source: Source
 
     def crawl(self) -> AsyncIterator[SourceDocument]: ...
 
+
+class Connector(Crawler, Protocol):
     async def fetch(self, external_id: str) -> SourceDocument | None:
         """None if the document was deleted or is no longer visible."""
         ...
