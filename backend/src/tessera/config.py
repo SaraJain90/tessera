@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     notion_client_secret: SecretStr | None = None
     notion_refresh_token: SecretStr | None = None
 
+    # Each member's Notion MCP refresh token, keyed by email. The client is registered once.
+    # TODO(week 3): move to the database, encrypted, when members connect from the UI.
+    notion_mcp_client: str | None = None
+    notion_mcp_tokens: dict[str, SecretStr] = {}
+
 
 @lru_cache
 def get_settings() -> Settings:
