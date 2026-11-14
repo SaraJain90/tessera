@@ -39,7 +39,16 @@ MCP Inspector against `https://mcp.notion.com/mcp`, signed in as Rahul (`notion-
 | Page private to Aditi, MCP `notion-fetch` as Rahul (2026-11-13) | Error, content not returned |
 | MCP `notion-search` with an empty query | Only recently viewed pages. Team HQ, which Rahul can open, is missing |
 
-The last row rules out MCP search for finding pages. MCP fetch is used only to check one known
+`make notion-access`, 2026-11-14: 18 installed pages, each fetched as Aditi and as Rahul through
+MCP. Rahul could open the page shared with him and the teamspace pages, and was denied the
+Aditi-only page and the page he had been removed from. Two entries from Notion's People list
+returned errors for both and granted nothing. 36 fetches: p50 403 ms, p95 1,135 ms.
+
+A first run had Rahul denied on every page. His token was for his own workspace, picked by
+default on the consent screen. Nothing leaked, but it failed silently, so login now refuses a
+token for any workspace other than the installed one.
+
+The last row of the table rules out MCP search for finding pages. MCP fetch is used only to check one known
 page for one member.
 
 ## Decision
@@ -74,8 +83,8 @@ Option D.
   their Notion results appear roughly 10 minutes after they connect. Later sweeps check only
   changed pages and new members.
 - Each answer that uses Notion pages adds one round of live checks, run in parallel and cached
-  for 30 seconds per member. `make notion-access` records p50 and p95 fetch latency so this cost
-  is measured, not guessed. Permissions are never relaxed to save this time.
+  for 30 seconds per member. Measured at p50 403 ms and p95 1,135 ms per fetch. Permissions are
+  never relaxed to save this time.
 - At 1,000 members and 100,000 pages the first sweep would need 100 million fetches. Notion's API
   is the ceiling there, not Tessera.
 - MCP access tokens last about 8 hours. Refresh tokens rotate on each use and expire after 30
