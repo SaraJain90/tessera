@@ -7,6 +7,7 @@ from tessera.api.main import app, lifespan
 from tessera.config import get_settings
 
 from .conftest import requires_db
+from .test_index import FakeEmbedder
 
 pytestmark = requires_db
 
@@ -14,6 +15,8 @@ pytestmark = requires_db
 @pytest.fixture
 async def client(seeded: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
     monkeypatch.setenv("TESSERA_DEV_AUTH", "true")
+    # The real model is 559 MB. Seeded chunks match by keyword, which hybrid search keeps.
+    monkeypatch.setattr("tessera.api.main.Embedder", FakeEmbedder)
     get_settings.cache_clear()
     async with lifespan(app):
         transport = httpx.ASGITransport(app=app)
