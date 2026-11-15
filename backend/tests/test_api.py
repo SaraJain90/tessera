@@ -1,8 +1,11 @@
+import json
 from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 
+from tessera.answers import stream
+from tessera.answers.prompt import NOT_FOUND
 from tessera.api.main import app, lifespan
 from tessera.config import get_settings
 
@@ -17,6 +20,8 @@ async def client(seeded: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
     monkeypatch.setenv("TESSERA_DEV_AUTH", "true")
     # The real model is 559 MB. Seeded chunks match by keyword, which hybrid search keeps.
     monkeypatch.setattr("tessera.api.main.Embedder", FakeEmbedder)
+    monkeypatch.setenv("TESSERA_GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("TESSERA_GROQ_MODEL", "test-model")
     get_settings.cache_clear()
     async with lifespan(app):
         transport = httpx.ASGITransport(app=app)
@@ -75,3 +80,49 @@ async def test_domain_member_sees_domain_doc(client: httpx.AsyncClient) -> None:
 
 async def test_guest_with_unverified_domain_misses_domain_doc(client: httpx.AsyncClient) -> None:
     assert await titles_for(client, "zoya.guest@gmail.com", "shifts") == []
+
+
+@pytest.fixture
+def llm_inputs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Everything the endpoint sends the LLM, with a canned reply instead of a Groq call."""
+    sent: list[str] = []
+
+    async def fake_stream(
+        _client: object, _key: str, _model: str, messages: list[dict[str, str]]
+    ) -> AsyncIterator[str]:
+        sent.extend(m["content"] for m in messages)
+        yield "From the budget [1]."
+
+    monkeypatch.setattr(stream, "stream_chat", fake_stream)
+    return sent
+
+
+async def answer_events(client: httpx.AsyncClient, email: str, query: str) -> list[tuple]:
+    r = await client.get("/answer", params={"q": query}, headers={"X-Dev-User": email})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = []
+    for block in r.text.strip().split("\n\n"):
+        name, data = block.split("\n")
+        events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return events
+
+
+async def test_llm_never_receives_a_document_the_user_cannot_open(
+    client: httpx.AsyncClient, llm_inputs: list[str]
+) -> None:
+    events = await answer_events(client, "rahul@college.edu", "decorations or Acme")
+    assert [s["title"] for s in events[0][1]] == ["Fest budget plan"]
+    sent = "\n".join(llm_inputs)
+    assert "decorations 20,000" in sent
+    # Checked against the contract's own text: the question itself says "Acme".
+    assert "2.5 lakh" not in sent
+    assert "Sponsor contracts 2026" not in sent
+
+
+async def test_guest_gets_not_found_without_an_llm_call(
+    client: httpx.AsyncClient, llm_inputs: list[str]
+) -> None:
+    events = await answer_events(client, "zoya.guest@gmail.com", "Acme sponsor payment")
+    assert events == [("sources", []), ("token", {"text": NOT_FOUND}), ("done", {})]
+    assert llm_inputs == []
