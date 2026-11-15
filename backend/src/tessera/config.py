@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     notion_mcp_client: str | None = None
     notion_mcp_tokens: dict[str, SecretStr] = {}
 
+    groq_api_key: SecretStr | None = None
+    groq_model: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
