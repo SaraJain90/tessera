@@ -134,4 +134,7 @@ async def answer(
             sources,
         ),
         media_type="text/event-stream",
+        # no-transform stops proxies from gzipping the stream, which holds every token until the
+        # end. Measured through the Next.js proxy: 2 reads with gzip, 303 without.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )

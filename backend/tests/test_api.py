@@ -8,6 +8,7 @@ from tessera.answers import stream
 from tessera.answers.prompt import NOT_FOUND
 from tessera.api.main import app, lifespan
 from tessera.config import get_settings
+from tessera.dev.seed import TENANT
 
 from .conftest import requires_db
 from .test_index import FakeEmbedder
@@ -18,6 +19,8 @@ pytestmark = requires_db
 @pytest.fixture
 async def client(seeded: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
     monkeypatch.setenv("TESSERA_DEV_AUTH", "true")
+    # backend/.env may point dev sign-in at a real tenant. These tests use the seed tenant.
+    monkeypatch.setenv("TESSERA_DEV_TENANT_ID", str(TENANT))
     # The real model is 559 MB. Seeded chunks match by keyword, which hybrid search keeps.
     monkeypatch.setattr("tessera.api.main.Embedder", FakeEmbedder)
     monkeypatch.setenv("TESSERA_GROQ_API_KEY", "test-key")
@@ -101,6 +104,8 @@ async def answer_events(client: httpx.AsyncClient, email: str, query: str) -> li
     r = await client.get("/answer", params={"q": query}, headers={"X-Dev-User": email})
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/event-stream")
+    # Without no-transform, the Next.js proxy gzips the stream and delivers it all at the end.
+    assert "no-transform" in r.headers["cache-control"]
     events = []
     for block in r.text.strip().split("\n\n"):
         name, data = block.split("\n")
