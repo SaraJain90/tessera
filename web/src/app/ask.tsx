@@ -1,0 +1,168 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { type AnswerEvent, type Source, streamAnswer } from "@/lib/answer";
+
+import styles from "./page.module.css";
+
+// Real test accounts stay out of the repo: set them in web/.env.local.
+const DEV_USERS = (
+  process.env.NEXT_PUBLIC_DEV_USERS ?? "aditi@college.edu,rahul@college.edu,zoya.guest@gmail.com"
+).split(",");
+
+type Timing = { firstTokenMs?: number; totalMs?: number };
+
+function AnswerText({ text, sources }: { text: string; sources: Source[] }) {
+  // "[2]" becomes a chip that opens source 2. Numbers with no source stay plain text.
+  const parts = text.split(/(\[\d+\])/);
+  return (
+    <p className={styles.answer}>
+      {parts.map((part, i) => {
+        const number = part.match(/^\[(\d+)\]$/)?.[1];
+        const source = number ? sources.find((s) => s.number === Number(number)) : undefined;
+        if (!source) return part;
+        return (
+          <a
+            key={i}
+            className={styles.chip}
+            href={source.url ?? undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={source.title}
+          >
+            {source.number}
+          </a>
+        );
+      })}
+    </p>
+  );
+}
+
+function SourceList({ sources }: { sources: Source[] }) {
+  return (
+    <ol>
+      {sources.map((s) => (
+        <li key={s.number}>
+          <span className={styles.chip}>{s.number}</span>
+          {s.url ? (
+            <a href={s.url} target="_blank" rel="noopener noreferrer">
+              {s.title}
+            </a>
+          ) : (
+            s.title
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Ask() {
+  const [devUser, setDevUser] = useState(DEV_USERS[0]);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [sources, setSources] = useState<Source[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [timing, setTiming] = useState<Timing>({});
+  const inFlight = useRef<AbortController | null>(null);
+
+  async function ask(event: React.FormEvent) {
+    event.preventDefault();
+    if (!question.trim()) return;
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setAnswer("");
+    setSources([]);
+    setError(null);
+    setTiming({});
+    setBusy(true);
+    const started = performance.now();
+    let first = true;
+    const onEvent = (e: AnswerEvent) => {
+      if (e.event === "sources") setSources(e.data);
+      if (e.event === "token") {
+        if (first) {
+          first = false;
+          setTiming({ firstTokenMs: performance.now() - started });
+        }
+        setAnswer((previous) => previous + e.data.text);
+      }
+      if (e.event === "error") setError(e.data.message);
+    };
+    try {
+      await streamAnswer(question, devUser, onEvent, controller.signal);
+    } catch {
+      if (!controller.signal.aborted) setError("Lost the connection to Tessera.");
+    } finally {
+      if (inFlight.current === controller) {
+        setTiming((t) => ({ ...t, totalMs: performance.now() - started }));
+        setBusy(false);
+      }
+    }
+  }
+
+  // While answering, show everything being read. Once done, lead with what the answer cites.
+  const cited = new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+  const done = !busy && answer !== "";
+  const shown = done ? sources.filter((s) => cited.has(s.number)) : sources;
+  const searched = done ? sources.filter((s) => !cited.has(s.number)) : [];
+
+  return (
+    <div className={styles.layout}>
+      <section className={styles.main}>
+        <form className={styles.form} onSubmit={ask}>
+          <label className={styles.user}>
+            Signed in as (dev)
+            <select value={devUser} onChange={(e) => setDevUser(e.target.value)}>
+              {DEV_USERS.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.row}>
+            <input
+              className={styles.input}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask about your community's docs"
+              maxLength={500}
+              autoFocus
+            />
+            <button className={styles.button} disabled={busy || !question.trim()}>
+              {busy ? "Answering" : "Ask"}
+            </button>
+          </div>
+        </form>
+
+        {error && <p className={styles.error}>{error}</p>}
+        {answer && <AnswerText text={answer} sources={sources} />}
+        {timing.firstTokenMs !== undefined && (
+          <p className={styles.timing}>
+            First words in {Math.round(timing.firstTokenMs)} ms
+            {timing.totalMs !== undefined && `, done in ${Math.round(timing.totalMs)} ms`}
+          </p>
+        )}
+      </section>
+
+      <aside className={styles.sources}>
+        <h2>Sources</h2>
+        {sources.length === 0 ? (
+          <p className={styles.muted}>Sources you can open appear here.</p>
+        ) : (
+          <>
+            <SourceList sources={shown} />
+            {searched.length > 0 && (
+              <details className={styles.searched}>
+                <summary>Also searched ({searched.length})</summary>
+                <SourceList sources={searched} />
+              </details>
+            )}
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}
