@@ -30,8 +30,9 @@ async def stream_chat(
         "POST",
         CHAT_URL,
         headers={"Authorization": f"Bearer {api_key}"},
-        # Low temperature: answers should restate the sources, not vary between runs.
-        json={"model": model, "messages": messages, "stream": True, "temperature": 0.1},
+        # Answers restate the sources, so any sampling randomness only adds slips: at 0.1 one
+        # answer wrote "Aditis" for "Aditi".
+        json={"model": model, "messages": messages, "stream": True, "temperature": 0},
     ) as r:
         if r.is_error:
             await r.aread()
