@@ -1,4 +1,4 @@
-.PHONY: up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion ask api worker
+.PHONY: web up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion ask api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -48,6 +48,9 @@ google-login:  ## save the Drive admin's refresh token to backend/.env
 
 api:           ## run the API locally with reload
 	cd backend && uv run uvicorn tessera.api.main:app --reload
+
+web:           ## run the Next.js UI on localhost:3000, proxying /api to the API
+	cd web && npm run dev
 
 worker:
 	cd backend && uv run python -m tessera.worker.main
