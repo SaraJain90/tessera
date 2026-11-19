@@ -1252,6 +1252,7 @@ dependencies = [
     { name = "onnxruntime" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "tokenizers" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1272,6 +1273,7 @@ requires-dist = [
     { name = "onnxruntime", specifier = ">=1.31.1" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
     { name = "pydantic-settings", specifier = ">=2.6" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "tokenizers", specifier = ">=0.23.3" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
