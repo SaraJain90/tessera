@@ -4,13 +4,14 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from tessera.acl.principals import UserIdentity, load_identity, set_scope
 from tessera.answers.prompt import select_sources
 from tessera.answers.stream import answer_events
+from tessera.auth.sessions import end_session, session_user
 from tessera.config import get_settings
 from tessera.db import make_pool
 from tessera.retrieval.embedder import Embedder
@@ -49,25 +50,47 @@ class SearchResponse(BaseModel):
     hits: list[SearchHit]
 
 
-# TODO(week 3): replace with Google sign-in, which supplies a verified `hd` claim.
+SESSION_COOKIE = "tessera_session"
+
+
 async def current_user(
     request: Request,
+    tessera_session: Annotated[str | None, Cookie()] = None,
     x_dev_user: Annotated[str | None, Header()] = None,
 ) -> UserIdentity:
     settings = get_settings()
-    if not settings.dev_auth:
-        raise HTTPException(status_code=401, detail="sign-in is not configured")
-    if not x_dev_user or "@" not in x_dev_user:
-        raise HTTPException(status_code=401, detail="missing X-Dev-User header")
-    # The email domain stands in for `hd` here. It still needs a match in tenants.domains.
-    domain = x_dev_user.rsplit("@", 1)[1]
     async with request.app.state.pool.connection() as conn:
-        identity = await load_identity(
-            conn, UUID(settings.dev_tenant_id), x_dev_user, signed_in_domain=domain
-        )
+        if tessera_session:
+            session = await session_user(conn, tessera_session)
+            if session is None:
+                raise HTTPException(status_code=401, detail="not signed in")
+            identity = await load_identity(
+                conn, session.tenant_id, session.email, session.signed_in_domain
+            )
+        elif settings.dev_auth and x_dev_user and "@" in x_dev_user:
+            # The email domain stands in for `hd` here. It still needs a match in
+            # tenants.domains.
+            domain = x_dev_user.rsplit("@", 1)[1]
+            identity = await load_identity(
+                conn, UUID(settings.dev_tenant_id), x_dev_user, signed_in_domain=domain
+            )
+        else:
+            raise HTTPException(status_code=401, detail="not signed in")
     if identity is None:
-        raise HTTPException(status_code=401, detail="unknown user")
+        raise HTTPException(status_code=401, detail="not signed in")
     return identity
+
+
+@app.post("/auth/logout", status_code=204)
+async def logout(
+    request: Request,
+    response: Response,
+    tessera_session: Annotated[str | None, Cookie()] = None,
+) -> None:
+    if tessera_session:
+        async with request.app.state.pool.connection() as conn:
+            await end_session(conn, tessera_session)
+    response.delete_cookie(SESSION_COOKIE)
 
 
 @app.get("/health")

@@ -3,12 +3,14 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
+from psycopg import AsyncConnection
 
 from tessera.answers import stream
 from tessera.answers.prompt import NOT_FOUND
-from tessera.api.main import app, lifespan
+from tessera.api.main import SESSION_COOKIE, app, lifespan
+from tessera.auth.sessions import create_session
 from tessera.config import get_settings
-from tessera.dev.seed import TENANT
+from tessera.dev.seed import ADITI, RAHUL, TENANT, ZOYA
 
 from .conftest import requires_db
 from .test_index import FakeEmbedder
@@ -65,6 +67,56 @@ async def test_dev_header_is_ignored_when_dev_auth_is_off(
     r = await client.get(
         "/search", params={"q": "fest"}, headers={"X-Dev-User": "aditi@college.edu"}
     )
+    assert r.status_code == 401
+
+
+async def search_titles(client: httpx.AsyncClient, cookie: str, query: str) -> list[str]:
+    client.cookies.set(SESSION_COOKIE, cookie)
+    r = await client.get("/search", params={"q": query})
+    assert r.status_code == 200
+    return [h["title"] for h in r.json()["hits"]]
+
+
+async def test_session_cookie_signs_in(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection
+) -> None:
+    cookie = await create_session(admin_conn, ADITI, "college.edu")
+    assert await search_titles(client, cookie, "sponsor payment") == ["Sponsor contracts 2026"]
+
+
+async def test_guest_session_cannot_see_sponsor_contract(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection
+) -> None:
+    cookie = await create_session(admin_conn, ZOYA, None)
+    assert await search_titles(client, cookie, "sponsor payment") == []
+
+
+async def test_session_without_verified_domain_misses_domain_doc(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection
+) -> None:
+    cookie = await create_session(admin_conn, RAHUL, None)
+    assert await search_titles(client, cookie, "shifts") == []
+
+
+async def test_bad_cookie_is_rejected_even_with_dev_header(client: httpx.AsyncClient) -> None:
+    client.cookies.set(SESSION_COOKIE, "made-up")
+    r = await client.get(
+        "/search", params={"q": "fest"}, headers={"X-Dev-User": "aditi@college.edu"}
+    )
+    assert r.status_code == 401
+
+
+async def test_logout_ends_the_session(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection
+) -> None:
+    cookie = await create_session(admin_conn, ADITI, "college.edu")
+    client.cookies.set(SESSION_COOKIE, cookie)
+    r = await client.post("/auth/logout")
+    assert r.status_code == 204
+    assert f'{SESSION_COOKIE}=""' in r.headers["set-cookie"]
+    # A copy of the cookie kept from before logout must not work either.
+    client.cookies.set(SESSION_COOKIE, cookie)
+    r = await client.get("/search", params={"q": "fest"})
     assert r.status_code == 401
 
 
