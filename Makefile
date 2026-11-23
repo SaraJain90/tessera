@@ -1,4 +1,4 @@
-.PHONY: web up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion ask api worker
+.PHONY: migrate web up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion ask api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -51,6 +51,10 @@ api:           ## run the API locally with reload
 
 web:           ## run the Next.js UI on localhost:3000, proxying /api to the API
 	cd web && npm run dev
+
+migrate:       ## apply one migration to the running database: make migrate F=003_sessions.sql
+	docker compose exec -T postgres psql -U tessera -d tessera -v ON_ERROR_STOP=1 \
+		-f /docker-entrypoint-initdb.d/$(F)
 
 worker:
 	cd backend && uv run python -m tessera.worker.main

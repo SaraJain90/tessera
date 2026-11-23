@@ -2,11 +2,15 @@ import os
 from collections.abc import AsyncIterator
 from uuid import UUID
 
+import httpx
 import pytest
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from tessera.dev.seed import seed
+from tessera.api.main import app, lifespan
+from tessera.config import get_settings
+from tessera.dev.seed import TENANT, seed
+from tessera.retrieval.embedder import DIMENSIONS
 
 APP_URL = os.environ.get("TESSERA_DATABASE_URL")
 ADMIN_URL = os.environ.get("TESSERA_ADMIN_DATABASE_URL")
@@ -49,3 +53,25 @@ async def tenant_id(admin_conn: AsyncConnection) -> AsyncIterator[UUID]:
     tenant = (await cur.fetchone())["id"]
     yield tenant
     await admin_conn.execute("DELETE FROM tenants WHERE id = %s", (tenant,))
+
+
+class FakeEmbedder:
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[1.0] + [0.0] * (DIMENSIONS - 1) for _ in texts]
+
+
+@pytest.fixture
+async def client(seeded: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+    monkeypatch.setenv("TESSERA_DEV_AUTH", "true")
+    # backend/.env may point at a real tenant. These tests use the seed tenant.
+    monkeypatch.setenv("TESSERA_TENANT_ID", str(TENANT))
+    # The real model is 559 MB. Seeded chunks match by keyword, which hybrid search keeps.
+    monkeypatch.setattr("tessera.api.main.Embedder", FakeEmbedder)
+    monkeypatch.setenv("TESSERA_GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("TESSERA_GROQ_MODEL", "test-model")
+    get_settings.cache_clear()
+    async with lifespan(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    get_settings.cache_clear()

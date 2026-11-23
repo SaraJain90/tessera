@@ -10,9 +10,5 @@ npm run dev        # http://localhost:3000, or `make web` from the repo root
 The API must be running (`make api`). Requests to `/api/*` are forwarded to `TESSERA_API_URL`,
 default `http://localhost:8000`.
 
-Until Google sign-in lands, a dev picker sends `X-Dev-User`. Set the accounts in
-`web/.env.local`, which is not committed:
-
-```
-NEXT_PUBLIC_DEV_USERS=aditi@example.com,rahul@example.com,zoya@example.com
-```
+Sign-in goes through the API (`/api/auth/google/login`), which sets an `HttpOnly` session
+cookie on this origin. The page never sees the token. See `docs/decisions/0009`.

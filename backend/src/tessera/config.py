@@ -11,10 +11,17 @@ class Settings(BaseSettings):
     database_url: str | None = None
     admin_database_url: str | None = None
 
-    # Trusts an X-Dev-User email header. Local development only, replaced by Google sign-in in
-    # week 3.
+    # One community per deployment for now (docs/decisions/0009).
+    tenant_id: str = "00000000-0000-0000-0000-000000000001"
+
+    # Also trusts an X-Dev-User email header, for tests and scripts. Never on in production.
     dev_auth: bool = False
-    dev_tenant_id: str = "00000000-0000-0000-0000-000000000001"
+
+    # Sign-in is its own OAuth client, separate from the admin's Drive crawl below.
+    signin_client_id: str | None = None
+    signin_client_secret: SecretStr | None = None
+    # The browser reaches the API through the Next.js proxy, so Google returns there.
+    signin_redirect_uri: str = "http://localhost:3000/api/auth/google/callback"
 
     max_event_attempts: int = 5
 

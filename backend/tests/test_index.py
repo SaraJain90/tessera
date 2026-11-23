@@ -6,10 +6,9 @@ from psycopg import AsyncConnection
 
 from tessera.connectors.base import SourceDocument, SourcePrincipal
 from tessera.dev.drive_users import add_users
-from tessera.retrieval.embedder import DIMENSIONS
 from tessera.worker.index import full_crawl
 
-from .conftest import requires_db
+from .conftest import FakeEmbedder, requires_db
 
 pytestmark = requires_db
 
@@ -23,11 +22,6 @@ class FakeDrive:
     async def crawl(self) -> AsyncIterator[SourceDocument]:
         for doc in self.docs:
             yield doc
-
-
-class FakeEmbedder:
-    async def embed(self, texts: list[str]) -> list[list[float]]:
-        return [[1.0] + [0.0] * (DIMENSIONS - 1) for _ in texts]
 
 
 def doc(external_id: str, *emails: str) -> SourceDocument:

@@ -1,15 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { type AnswerEvent, type Source, streamAnswer } from "@/lib/answer";
 
 import styles from "./page.module.css";
-
-// Real test accounts stay out of the repo: set them in web/.env.local.
-const DEV_USERS = (
-  process.env.NEXT_PUBLIC_DEV_USERS ?? "aditi@college.edu,rahul@college.edu,zoya.guest@gmail.com"
-).split(",");
 
 type Timing = { firstTokenMs?: number; totalMs?: number };
 
@@ -58,8 +53,21 @@ function SourceList({ sources }: { sources: Source[] }) {
   );
 }
 
+function SignIn() {
+  return (
+    <div className={styles.signin}>
+      <p>Sign in to search the documents you can open.</p>
+      {/* A full page load, not fetch: the API sends the browser on to Google. */}
+      <a className={styles.button} href="/api/auth/google/login">
+        Sign in with Google
+      </a>
+    </div>
+  );
+}
+
 export function Ask() {
-  const [devUser, setDevUser] = useState(DEV_USERS[0]);
+  // undefined while checking, null when signed out.
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
@@ -67,6 +75,19 @@ export function Ask() {
   const [busy, setBusy] = useState(false);
   const [timing, setTiming] = useState<Timing>({});
   const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => setEmail(me?.email ?? null))
+      .catch(() => setEmail(null));
+  }, []);
+
+  async function signOut() {
+    inFlight.current?.abort();
+    await fetch("/api/auth/logout", { method: "POST" });
+    setEmail(null);
+  }
 
   async function ask(event: React.FormEvent) {
     event.preventDefault();
@@ -93,7 +114,9 @@ export function Ask() {
       if (e.event === "error") setError(e.data.message);
     };
     try {
-      await streamAnswer(question, devUser, onEvent, controller.signal);
+      const status = await streamAnswer(question, onEvent, controller.signal);
+      // The session expired or was ended elsewhere.
+      if (status === 401) setEmail(null);
     } catch {
       if (!controller.signal.aborted) setError("Lost the connection to Tessera.");
     } finally {
@@ -110,18 +133,19 @@ export function Ask() {
   const shown = done ? sources.filter((s) => cited.has(s.number)) : sources;
   const searched = done ? sources.filter((s) => !cited.has(s.number)) : [];
 
+  if (email === undefined) return null;
+  if (email === null) return <SignIn />;
+
   return (
     <div className={styles.layout}>
       <section className={styles.main}>
         <form className={styles.form} onSubmit={ask}>
-          <label className={styles.user}>
-            Signed in as (dev)
-            <select value={devUser} onChange={(e) => setDevUser(e.target.value)}>
-              {DEV_USERS.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
-          </label>
+          <p className={styles.user}>
+            Signed in as {email}
+            <button type="button" className={styles.link} onClick={signOut}>
+              Sign out
+            </button>
+          </p>
           <div className={styles.row}>
             <input
               className={styles.input}
