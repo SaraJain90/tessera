@@ -19,29 +19,25 @@ export function takeEvents(buffer: string): { events: AnswerEvent[]; rest: strin
 }
 
 /**
- * Streams an answer. EventSource can't send headers, so this reads the response body with
- * fetch instead.
+ * Streams an answer. Read with fetch rather than EventSource, which can't see the status or
+ * error body of a failed request. The session cookie goes along on its own.
  */
 export async function streamAnswer(
   question: string,
-  devUser: string,
   onEvent: (event: AnswerEvent) => void,
   signal: AbortSignal,
-): Promise<void> {
-  const response = await fetch(`/api/answer?q=${encodeURIComponent(question)}`, {
-    headers: { "X-Dev-User": devUser },
-    signal,
-  });
+): Promise<number> {
+  const response = await fetch(`/api/answer?q=${encodeURIComponent(question)}`, { signal });
   if (!response.ok || !response.body) {
     const detail = await response.json().catch(() => null);
     onEvent({ event: "error", data: { message: detail?.detail ?? `Request failed (${response.status})` } });
-    return;
+    return response.status;
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) return;
+    if (done) return response.status;
     const { events, rest } = takeEvents(buffer + value);
     buffer = rest;
     events.forEach(onEvent);

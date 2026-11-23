@@ -32,6 +32,7 @@
 }
 
 .user {
+  margin: 0;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -39,13 +40,30 @@
   color: var(--muted);
 }
 
-.user select {
+.link {
   font: inherit;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.signin {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.signin p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.signin .button {
+  padding: 12px 20px;
+  text-decoration: none;
 }
 
 .row {
