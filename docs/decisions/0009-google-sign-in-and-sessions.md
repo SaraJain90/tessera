@@ -1,6 +1,6 @@
 # 0009: Google sign-in through the API, with server-side sessions
 
-**Status:** proposed, 2026-11-17
+**Status:** accepted, 2026-11-23. Proposed 2026-11-17.
 
 ## Context
 
