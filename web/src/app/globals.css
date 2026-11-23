@@ -1,29 +1,19 @@
 :root {
-  --bg: #fafaf9;
+  color-scheme: light;
+  --bg: #ffffeb;
   --surface: #ffffff;
-  --text: #1c1917;
-  --muted: #78716c;
-  --border: #d6d3d1;
-  --accent: #1c1917;
-  --accent-text: #fafaf9;
-  --chip: #e0e7ff;
-  --chip-text: #3730a3;
-  --danger: #b91c1c;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0c0a09;
-    --surface: #1c1917;
-    --text: #f5f5f4;
-    --muted: #a8a29e;
-    --border: #44403c;
-    --accent: #f5f5f4;
-    --accent-text: #0c0a09;
-    --chip: #312e81;
-    --chip-text: #e0e7ff;
-    --danger: #f87171;
-  }
+  --text: #1a1a1a;
+  --body: #4d4c46;
+  --muted: #6b6a63;
+  --border: #e4e4d0;
+  --border-strong: #d9d9c3;
+  --accent: #034f46;
+  --accent-hover: #02362f;
+  --accent-text: #ffffeb;
+  --highlight: #f0d7ff;
+  --danger: #9f1d1d;
+  --danger-bg: #fbe9e9;
+  --serif: var(--font-serif), Georgia, serif;
 }
 
 * {
@@ -34,5 +24,18 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

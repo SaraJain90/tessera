@@ -4,9 +4,18 @@ import { useEffect, useRef, useState } from "react";
 
 import { type AnswerEvent, type Source, streamAnswer } from "@/lib/answer";
 
+import { Landing } from "./landing";
+import { LockIcon, Logo } from "./logo";
+
 import styles from "./page.module.css";
 
 type Timing = { firstTokenMs?: number; totalMs?: number };
+
+function sourceKind(url: string | null): string | null {
+  if (url?.includes("docs.google.com") || url?.includes("drive.google.com")) return "Google Drive";
+  if (url?.includes("notion.")) return "Notion";
+  return null;
+}
 
 function AnswerText({ text, sources }: { text: string; sources: Source[] }) {
   // "[2]" becomes a chip that opens source 2. Numbers with no source stay plain text.
@@ -34,34 +43,21 @@ function AnswerText({ text, sources }: { text: string; sources: Source[] }) {
   );
 }
 
-function SourceList({ sources }: { sources: Source[] }) {
+function SourceCards({ sources }: { sources: Source[] }) {
   return (
-    <ol>
+    <ol className={styles.cards}>
       {sources.map((s) => (
         <li key={s.number}>
-          <span className={styles.chip}>{s.number}</span>
-          {s.url ? (
-            <a href={s.url} target="_blank" rel="noopener noreferrer">
+          <a className={styles.card} href={s.url ?? undefined} target="_blank" rel="noopener noreferrer">
+            <span className={styles.cardTitle}>
+              <span className={styles.chip}>{s.number}</span>
               {s.title}
-            </a>
-          ) : (
-            s.title
-          )}
+            </span>
+            {sourceKind(s.url) && <span className={styles.kind}>{sourceKind(s.url)}</span>}
+          </a>
         </li>
       ))}
     </ol>
-  );
-}
-
-function SignIn() {
-  return (
-    <div className={styles.signin}>
-      <p>Sign in to search the documents you can open.</p>
-      {/* A full page load, not fetch: the API sends the browser on to Google. */}
-      <a className={styles.button} href="/api/auth/google/login">
-        Sign in with Google
-      </a>
-    </div>
   );
 }
 
@@ -69,6 +65,7 @@ export function Ask() {
   // undefined while checking, null when signed out.
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [question, setQuestion] = useState("");
+  const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +92,7 @@ export function Ask() {
     inFlight.current?.abort();
     const controller = new AbortController();
     inFlight.current = controller;
+    setAsked(question.trim());
     setAnswer("");
     setSources([]);
     setError(null);
@@ -127,27 +125,42 @@ export function Ask() {
     }
   }
 
+  if (email === undefined) return null;
+  if (email === null) return <Landing />;
+
   // While answering, show everything being read. Once done, lead with what the answer cites.
   const cited = new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
   const done = !busy && answer !== "";
   const shown = done ? sources.filter((s) => cited.has(s.number)) : sources;
   const searched = done ? sources.filter((s) => !cited.has(s.number)) : [];
-
-  if (email === undefined) return null;
-  if (email === null) return <SignIn />;
+  const waiting = busy && answer === "" && !error;
 
   return (
-    <div className={styles.layout}>
-      <section className={styles.main}>
-        <form className={styles.form} onSubmit={ask}>
-          <p className={styles.user}>
-            Signed in as {email}
-            <button type="button" className={styles.link} onClick={signOut}>
-              Sign out
-            </button>
-          </p>
-          <div className={styles.row}>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <span className={styles.brand}>
+          <Logo size={20} />
+          Tessera
+        </span>
+        <div className={styles.account}>
+          <span className={styles.avatar} aria-hidden="true">
+            {email[0].toUpperCase()}
+          </span>
+          <span className={styles.email}>{email}</span>
+          <button type="button" className={styles.signOut} onClick={signOut}>
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <div className={styles.layout}>
+        <main className={styles.main}>
+          <form className={styles.form} onSubmit={ask}>
+            <label htmlFor="question" className={styles.hidden}>
+              Question
+            </label>
             <input
+              id="question"
               className={styles.input}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
@@ -155,38 +168,67 @@ export function Ask() {
               maxLength={500}
               autoFocus
             />
-            <button className={styles.button} disabled={busy || !question.trim()}>
+            <button className={styles.ask} disabled={busy || !question.trim()}>
               {busy ? "Answering" : "Ask"}
             </button>
-          </div>
-        </form>
+          </form>
 
-        {error && <p className={styles.error}>{error}</p>}
-        {answer && <AnswerText text={answer} sources={sources} />}
-        {timing.firstTokenMs !== undefined && (
-          <p className={styles.timing}>
-            First words in {Math.round(timing.firstTokenMs)} ms
-            {timing.totalMs !== undefined && `, done in ${Math.round(timing.totalMs)} ms`}
+          {!asked && (
+            <p className={styles.empty}>
+              Ask anything your community has written down. Every answer cites its sources, and
+              only documents you can open are read.
+            </p>
+          )}
+
+          {asked && (
+            <article className={styles.result} aria-live="polite" aria-busy={busy}>
+              <h1 className={styles.question}>{asked}</h1>
+              {waiting && (
+                <div className={styles.skeleton} aria-label="Reading your documents">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              )}
+              {error && (
+                <p className={styles.error} role="alert">
+                  {error}
+                </p>
+              )}
+              {answer && <AnswerText text={answer} sources={sources} />}
+              {timing.firstTokenMs !== undefined && (
+                <p className={styles.timing}>
+                  First words in {Math.round(timing.firstTokenMs)} ms
+                  {timing.totalMs !== undefined && ` · done in ${Math.round(timing.totalMs)} ms`}
+                </p>
+              )}
+            </article>
+          )}
+        </main>
+
+        <aside className={styles.sources}>
+          <h2>Sources</h2>
+          {sources.length === 0 ? (
+            <p className={styles.muted}>
+              {done ? "None of the documents you can open matched." : "Sources you can open appear here."}
+            </p>
+          ) : (
+            <>
+              <SourceCards sources={shown} />
+              {searched.length > 0 && (
+                <details className={styles.searched}>
+                  <summary>Also searched ({searched.length})</summary>
+                  <SourceCards sources={searched} />
+                </details>
+              )}
+            </>
+          )}
+          <p className={styles.permission}>
+            <LockIcon />
+            Only documents you can open in Drive and Notion are read for your answers.
           </p>
-        )}
-      </section>
-
-      <aside className={styles.sources}>
-        <h2>Sources</h2>
-        {sources.length === 0 ? (
-          <p className={styles.muted}>Sources you can open appear here.</p>
-        ) : (
-          <>
-            <SourceList sources={shown} />
-            {searched.length > 0 && (
-              <details className={styles.searched}>
-                <summary>Also searched ({searched.length})</summary>
-                <SourceList sources={searched} />
-              </details>
-            )}
-          </>
-        )}
-      </aside>
+        </aside>
+      </div>
     </div>
   );
 }
