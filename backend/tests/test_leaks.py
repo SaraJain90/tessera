@@ -13,8 +13,8 @@ from tessera.retrieval.keyword import keyword_search
 from tessera.retrieval.vector import vector_search
 from tessera.worker.index import full_crawl
 
-from .conftest import requires_db
-from .test_index import FakeDrive, FakeEmbedder, doc
+from .conftest import FakeEmbedder, requires_db
+from .test_index import FakeDrive, doc
 
 pytestmark = requires_db
 

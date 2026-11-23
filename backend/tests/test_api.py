@@ -7,32 +7,14 @@ from psycopg import AsyncConnection
 
 from tessera.answers import stream
 from tessera.answers.prompt import NOT_FOUND
-from tessera.api.main import SESSION_COOKIE, app, lifespan
+from tessera.api.main import SESSION_COOKIE
 from tessera.auth.sessions import create_session
 from tessera.config import get_settings
-from tessera.dev.seed import ADITI, RAHUL, TENANT, ZOYA
+from tessera.dev.seed import ADITI, RAHUL, ZOYA
 
 from .conftest import requires_db
-from .test_index import FakeEmbedder
 
 pytestmark = requires_db
-
-
-@pytest.fixture
-async def client(seeded: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
-    monkeypatch.setenv("TESSERA_DEV_AUTH", "true")
-    # backend/.env may point dev sign-in at a real tenant. These tests use the seed tenant.
-    monkeypatch.setenv("TESSERA_DEV_TENANT_ID", str(TENANT))
-    # The real model is 559 MB. Seeded chunks match by keyword, which hybrid search keeps.
-    monkeypatch.setattr("tessera.api.main.Embedder", FakeEmbedder)
-    monkeypatch.setenv("TESSERA_GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("TESSERA_GROQ_MODEL", "test-model")
-    get_settings.cache_clear()
-    async with lifespan(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-            yield c
-    get_settings.cache_clear()
 
 
 async def titles_for(client: httpx.AsyncClient, email: str, query: str) -> list[str]:
