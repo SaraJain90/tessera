@@ -167,6 +167,15 @@ async def google_callback(
     return response
 
 
+class Me(BaseModel):
+    email: str
+
+
+@app.get("/auth/me")
+async def me(user: Annotated[UserIdentity, Depends(current_user)]) -> Me:
+    return Me(email=user.email)
+
+
 @app.post("/auth/logout", status_code=204)
 async def logout(
     request: Request,

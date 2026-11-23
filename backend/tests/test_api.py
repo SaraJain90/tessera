@@ -88,6 +88,18 @@ async def test_bad_cookie_is_rejected_even_with_dev_header(client: httpx.AsyncCl
     assert r.status_code == 401
 
 
+async def test_me_names_the_signed_in_user(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection
+) -> None:
+    client.cookies.set(SESSION_COOKIE, await create_session(admin_conn, RAHUL, None))
+    r = await client.get("/auth/me")
+    assert r.json() == {"email": "rahul@college.edu"}
+
+
+async def test_me_without_session_is_rejected(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/auth/me")).status_code == 401
+
+
 async def test_logout_ends_the_session(
     client: httpx.AsyncClient, admin_conn: AsyncConnection
 ) -> None:
