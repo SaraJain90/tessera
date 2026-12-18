@@ -21,6 +21,7 @@ from tessera.db import make_pool
 from tessera.retrieval.embedder import Embedder
 from tessera.retrieval.hybrid import hybrid_search
 from tessera.retrieval.keyword import Hit
+from tessera.retrieval.reranker import Reranker
 
 
 @asynccontextmanager
@@ -30,6 +31,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.pool = pool
     # Loaded once per process: about 2.4 s and 1.1 GB, then 25 ms per query.
     app.state.embedder = Embedder()
+    # Only /answer reranks: about 2.8 s per query (docs/decisions/0011), fine next to the LLM.
+    app.state.reranker = Reranker("small")
     app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(10, read=60))
     app.state.google_keys = GoogleKeys(app.state.http)
     try:
@@ -240,8 +243,10 @@ async def answer(
     settings = get_settings()
     if not (settings.groq_api_key and settings.groq_model):
         raise HTTPException(status_code=503, detail="answers are not configured")
-    # Retrieval finishes, and its connection goes back to the pool, before the slow stream.
-    sources = select_sources(await retrieve(request, user, q, limit=20))
+    # Retrieval finishes, and its connection goes back to the pool, before reranking and the
+    # slow stream. Reranking only reorders what the ACL filter already allowed.
+    hits = await request.app.state.reranker.rerank(q, await retrieve(request, user, q, limit=20))
+    sources = select_sources(hits)
     # TODO(week 6): live-check each source with the user's own token before the LLM sees it.
     return StreamingResponse(
         answer_events(
