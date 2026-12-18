@@ -1,4 +1,4 @@
-.PHONY: migrate web up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion demo-load eval ask api worker
+.PHONY: migrate web up down seed test lint fmt compare crawl drive-users google-login notion-install notion-login notion-access crawl-notion demo-load demo-member eval ask api worker
 
 up:            ## start Postgres, Redis, API and worker
 	docker compose up -d --build
@@ -42,6 +42,9 @@ crawl-notion:  ## index the installed Notion pages, granted to members whose MCP
 
 demo-load:     ## index the Kubernetes community docs into the demo tenant (decision 0010), about an hour
 	cd backend && uv run python -m tessera.dev.demo_community
+
+demo-member:   ## let a Google account sign in to the demo community: make demo-member EMAIL=you@gmail.com
+	cd backend && uv run python -m tessera.dev.demo_member $(EMAIL)
 
 eval:          ## recall@10 on the golden set as the demo eval user: make eval MODE=keyword|vector|hybrid|rerank-small|rerank-large
 	cd backend && uv run python -m tessera.dev.eval_golden $(or $(MODE),hybrid)

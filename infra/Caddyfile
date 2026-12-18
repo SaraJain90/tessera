@@ -1,0 +1,6 @@
+{$API_HOST} {
+	reverse_proxy api:8000 {
+		# Send each answer token as it arrives instead of buffering the stream.
+		flush_interval -1
+	}
+}

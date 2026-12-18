@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
+deploy.env
 *.pem
 *.key
 credentials*.json
@@ -58,3 +60,4 @@ evals/**/results/*.jsonl
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+*.zip

@@ -12,6 +12,7 @@ from tessera.dev.demo_community import (
     group_for,
     title_of,
 )
+from tessera.dev.demo_member import add_member
 from tessera.retrieval.keyword import keyword_search
 from tessera.worker.index import full_crawl
 
@@ -81,3 +82,17 @@ async def test_demo_tenant_setup_can_run_twice(
         (tenant_id,),
     )
     assert (await cur.fetchone())["n"] == 8
+
+
+@requires_db
+async def test_added_member_reads_committee_documents_and_adding_twice_is_harmless(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    await create_demo_tenant(admin_conn, tenant_id)
+    await full_crawl(admin_conn, KubernetesCommunity(FILES), FakeEmbedder(), tenant_id)
+
+    assert await add_member(admin_conn, tenant_id, "Sara@Gmail.com") == 3
+    assert await add_member(admin_conn, tenant_id, "sara@gmail.com") == 3
+    assert await search_as(admin_conn, tenant_id, "sara@gmail.com", "kingfisher") == [
+        "Steering budget"
+    ]

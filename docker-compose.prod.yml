@@ -1,0 +1,64 @@
+# Production on one VM: docker compose -f docker-compose.prod.yml --env-file deploy.env up -d
+# Setup steps are in docs/deploy.md.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tessera
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy.env}
+      POSTGRES_DB: tessera
+    # No published port: only the containers on this network can reach the database.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    command: uvicorn tessera.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips "*"
+    # Groq key, sign-in client and tenant. The owner password never reaches the API.
+    env_file: backend/.env.prod
+    environment:
+      TESSERA_DATABASE_URL: postgresql://tessera_app:${APP_DB_PASSWORD:?set it in deploy.env}@postgres:5432/tessera
+      TESSERA_DEV_AUTH: "false"
+    volumes:
+      # BGE-M3 and the reranker, downloaded on first start and kept across rebuilds
+      - hf-cache:/root/.cache/huggingface
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: python -m tessera.worker.main
+    environment:
+      TESSERA_ADMIN_DATABASE_URL: postgresql://tessera:${POSTGRES_PASSWORD}@postgres:5432/tessera
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # Gets and renews the HTTPS certificate for API_HOST on its own.
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_HOST: ${API_HOST:?set it in deploy.env}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  hf-cache:
+  caddy-data:

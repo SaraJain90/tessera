@@ -1,4 +1,5 @@
 import asyncio
+import platform
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -32,7 +33,10 @@ MODELS = {
     "small": RerankerModel(
         "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
         "1427fd652930e4ba29e8149678df786c240d8825",
-        "onnx/model_quint8_avx2.onnx",
+        # Quantized per CPU family. The Oracle free tier runs ARM, laptops mostly x86.
+        "onnx/model_qint8_arm64.onnx"
+        if platform.machine().lower() in ("aarch64", "arm64")
+        else "onnx/model_quint8_avx2.onnx",
     ),
 }
 
