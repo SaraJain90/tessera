@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
 
-Source = Literal["google", "notion", "slack"]
+Source = Literal["google", "notion", "slack", "github"]
 
 
 @dataclass(frozen=True)

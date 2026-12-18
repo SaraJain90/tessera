@@ -1,0 +1,120 @@
+{"id": "g001", "question": "How many reviewers need to sponsor me before I can join the Kubernetes GitHub org?", "lang": "en", "docs": ["community-membership.md"], "quote": "Sponsored by 2 reviewers"}
+{"id": "g002", "question": "Do I need two factor auth turned on to become a member?", "lang": "en", "docs": ["community-membership.md", "github-management/new-membership-procedure.md"], "quote": "Have 2FA enabled on their GitHub account"}
+{"id": "g003", "question": "member banne ke liye kam se kam kitne PR merge hone chahiye?", "lang": "hi-en", "docs": ["community-membership.md"], "quote": "with at least one"}
+{"id": "g004", "question": "what's the difference between a reviewer and an approver?", "lang": "en", "docs": ["community-membership.md"], "quote": "Contributions acceptance approval"}
+{"id": "g005", "question": "I'm not working for any company, what do I put as my affiliation?", "lang": "en", "docs": ["community-membership.md"], "quote": "Independent"}
+{"id": "g006", "question": "how do I sign the contributor license agreement?", "lang": "en", "docs": ["CLA.md"], "quote": "linux-foundation-easycla bot"}
+{"id": "g007", "question": "maine job change kar li, ab mera company affiliation kaise update karun?", "lang": "hi-en", "docs": ["CLA.md"], "quote": "Changing your Affiliation"}
+{"id": "g008", "question": "my CLA check is still failing after I signed, what comment do I leave on the PR?", "lang": "en", "docs": ["CLA.md"], "quote": "/easycla"}
+{"id": "g009", "question": "where do I email to report someone breaking the code of conduct?", "lang": "en", "docs": ["committee-code-of-conduct/incident-process.md"], "quote": "conduct@kubernetes.io"}
+{"id": "g010", "question": "how long does the conduct committee take to reply to a report?", "lang": "en", "docs": ["committee-code-of-conduct/incident-process.md"], "quote": "usually within a few days"}
+{"id": "g011", "question": "does the code of conduct apply to stuff people post on their personal social media?", "lang": "en", "docs": ["committee-code-of-conduct/incident-process.md"], "quote": "Social media"}
+{"id": "g012", "question": "can someone who isn't a contributor file a conduct report?", "lang": "en", "docs": ["committee-code-of-conduct/incident-process.md"], "quote": "contributor or otherwise"}
+{"id": "g013", "question": "CoC committee ka term kitne saal ka hota hai?", "lang": "hi-en", "docs": ["committee-code-of-conduct/election.md"], "quote": "the term will be for 2 years"}
+{"id": "g014", "question": "who gets to vote in the code of conduct committee election?", "lang": "en", "docs": ["committee-code-of-conduct/election.md"], "quote": "Voting will be done by members of the steering committee"}
+{"id": "g015", "question": "how many people from one company can sit on the conduct committee?", "lang": "en", "docs": ["committee-code-of-conduct/election.md"], "quote": "limits the number of members employed by the same company to two"}
+{"id": "g016", "question": "do I need to be a kubernetes contributor to be nominated for the conduct committee?", "lang": "en", "docs": ["committee-code-of-conduct/election.md"], "quote": "Does not have to be part of the Kubernetes or CNCF community"}
+{"id": "g017", "question": "if something happens at KubeCon, whose code of conduct process handles it?", "lang": "en", "docs": ["committee-code-of-conduct/charter.md"], "quote": "event Code of Conduct process supersedes this"}
+{"id": "g018", "question": "can slack moderators take action on conduct issues before the committee steps in?", "lang": "en", "docs": ["committee-code-of-conduct/charter.md"], "quote": "are extensions of the committee"}
+{"id": "g019", "question": "conduct committee mein kitne members hote hain?", "lang": "hi-en", "docs": ["committee-code-of-conduct/charter.md", "committee-code-of-conduct/election.md"], "quote": "The CoCC consists of 5 members"}
+{"id": "g020", "question": "when a new conduct committee member joins, which slack channels do they get added to?", "lang": "en", "docs": ["committee-code-of-conduct/governance/onboarding-offboarding.md"], "quote": "#kubernetes-moderators"}
+{"id": "g021", "question": "when is the public steering committee meeting?", "lang": "en", "docs": ["committee-steering/README.md"], "quote": "first Wednesdays at 8:00 PT"}
+{"id": "g022", "question": "steering committee ko private mein kaise contact karun?", "lang": "hi-en", "docs": ["committee-steering/README.md"], "quote": "steering-private@kubernetes.io"}
+{"id": "g023", "question": "who is on the steering committee right now?", "lang": "en", "docs": ["committee-steering/README.md"], "quote": "Priyanka Saggu"}
+{"id": "g024", "question": "how often does a SIG have to hold meetings?", "lang": "en", "docs": ["committee-steering/governance/sig-governance.md"], "quote": "at least for 30 minutes every 3 weeks"}
+{"id": "g025", "question": "what happens if a SIG lead disappears and can't be reached?", "lang": "en", "docs": ["committee-steering/governance/sig-governance.md"], "quote": "cannot be reached for more than one month"}
+{"id": "g026", "question": "SIG lead chutti pe ja raha hai 2 mahine ke liye, replacement ka kya process hai?", "lang": "hi-en", "docs": ["committee-steering/governance/sig-governance.md"], "quote": "temporary replacement"}
+{"id": "g027", "question": "does a working group get to make decisions or own code?", "lang": "en", "docs": ["committee-steering/governance/wg-governance.md"], "quote": "no authority is vested in a Working Group"}
+{"id": "g028", "question": "how do I start a new working group?", "lang": "en", "docs": ["committee-steering/governance/wg-governance.md"], "quote": "Working Group Formation and Disbandment"}
+{"id": "g029", "question": "what's the deadline for the SIG annual report draft?", "lang": "en", "docs": ["committee-steering/governance/annual-reports.md"], "quote": "draft ready for review by February 14"}
+{"id": "g030", "question": "why are chair, tech lead and subproject owner separate roles?", "lang": "en", "docs": ["committee-steering/governance/FAQ.md"], "quote": "3 distinct sets of responsibilities were identified"}
+{"id": "g031", "question": "I want to write a charter for a new SIG, is there a template?", "lang": "en", "docs": ["committee-steering/governance/sig-charter-template.md"], "quote": "Include a 2-3 sentence summary"}
+{"id": "g032", "question": "what are the principles the kubernetes community runs on?", "lang": "en", "docs": ["governance.md"], "quote": "Transparent and accessible"}
+{"id": "g033", "question": "which SIGs are vertical and which are horizontal?", "lang": "en", "docs": ["governance.md"], "quote": "Vertical: Network, Storage, Node, Scheduling"}
+{"id": "g034", "question": "har SIG mein kitne chairs hone chahiye?", "lang": "hi-en", "docs": ["governance.md"], "quote": "at least one and ideally two SIG chairs"}
+{"id": "g035", "question": "kubernetes slack join kaise karun?", "lang": "hi-en", "docs": ["communication/slack-guidelines.md"], "quote": "community inviter"}
+{"id": "g036", "question": "can I post job openings on the kubernetes slack?", "lang": "en", "docs": ["communication/slack-job-posting-policy.md"], "quote": "kubernetes-careers"}
+{"id": "g037", "question": "job post mein 'DM for details' likh sakte hain kya?", "lang": "hi-en", "docs": ["communication/slack-job-posting-policy.md"], "quote": "DM for details"}
+{"id": "g038", "question": "what kind of posts are allowed in the #announcements channel?", "lang": "en", "docs": ["communication/slack-announcement-policy.md"], "quote": "Security Advisory, Release, Elections"}
+{"id": "g039", "question": "is it ok to advertise my company's product on slack?", "lang": "en", "docs": ["communication/README.md"], "quote": "unsolicited content of a commercial nature"}
+{"id": "g040", "question": "when is the weekly contributor comms meeting?", "lang": "en", "docs": ["communication/README.md"], "quote": "Weekly Contributor Comms Meeting"}
+{"id": "g041", "question": "what password should our SIG zoom meeting use?", "lang": "en", "docs": ["communication/zoom-guidelines.md"], "quote": "77777"}
+{"id": "g042", "question": "zoom meeting mein co-host kisko banana chahiye?", "lang": "hi-en", "docs": ["communication/zoom-guidelines.md"], "quote": "It should never be your note taker"}
+{"id": "g043", "question": "how do I get our SIG meeting recordings onto the kubernetes youtube channel?", "lang": "en", "docs": ["communication/youtube/youtube-guidelines.md"], "quote": "@youtube-admins"}
+{"id": "g044", "question": "our SIG wants to run a survey of contributors, how do we get it approved?", "lang": "en", "docs": ["communication/requesting-survey.md"], "quote": "Request Survey Review"}
+{"id": "g045", "question": "what counts as sensitive information when communicating in the project?", "lang": "en", "docs": ["communication/sensitive-comms-guidelines.md"], "quote": "private keys"}
+{"id": "g046", "question": "how do I set up a shared calendar for my SIG meetings?", "lang": "en", "docs": ["communication/calendar-guidelines.md"], "quote": "Shared Calendar"}
+{"id": "g047", "question": "who should own a SIG mailing list?", "lang": "en", "docs": ["communication/mailing-list-guidelines.md"], "quote": "Mailing list owners should include the Chairs"}
+{"id": "g048", "question": "moderator banne ke liye kitne sponsors chahiye?", "lang": "hi-en", "docs": ["communication/moderation.md"], "quote": "Sponsored by 2 existing moderators"}
+{"id": "g049", "question": "how many primary slack moderator seats are there?", "lang": "en", "docs": ["communication/moderators.md"], "quote": "Primary moderators seats: 6"}
+{"id": "g050", "question": "how do I back up a private slack channel before it gets deleted?", "lang": "en", "docs": ["communication/slack-backup/README.md"], "quote": "slackdump"}
+{"id": "g051", "question": "can I ask the kubernetesio X account to tweet about my blog post?", "lang": "en", "docs": ["communication/kubernetesio-x-guidelines.md"], "quote": "Direct communication requests"}
+{"id": "g052", "question": "how do I pitch a post for the contributor blog?", "lang": "en", "docs": ["communication/contributor-comms/blogging-resources/blog-guidelines.md"], "quote": "Present your idea to the community"}
+{"id": "g053", "question": "what is a community liaison and why do they exist?", "lang": "en", "docs": ["liaisons.md"], "quote": "100+ leads"}
+{"id": "g054", "question": "how should github actions be pinned in kubernetes repos?", "lang": "en", "docs": ["github-management/github-actions-policy.md"], "quote": "40-character commit SHA hashes"}
+{"id": "g055", "question": "github action mein v4 tag use kar sakte hain ya SHA dena padega?", "lang": "hi-en", "docs": ["github-management/github-actions-policy.md"], "quote": "Tags can be force-pushed"}
+{"id": "g056", "question": "can our subproject try an AI code review bot?", "lang": "en", "docs": ["github-management/ai-code-review-tools.md"], "quote": "90-day evaluation period"}
+{"id": "g057", "question": "what does a new repo need before it can live under a kubernetes org?", "lang": "en", "docs": ["github-management/kubernetes-repositories.md"], "quote": "Must adopt the Kubernetes Code of Conduct statement"}
+{"id": "g058", "question": "who is allowed to be an org admin on github?", "lang": "en", "docs": ["github-management/permissions.md"], "quote": "limited number of senior"}
+{"id": "g059", "question": "why did kubernetes repos rename master to main?", "lang": "en", "docs": ["github-management/default-branch-migration.md", "sig-architecture/naming/recommendations/001-master-control-plane.md"], "quote": "Default Branch Migration"}
+{"id": "g060", "question": "how do I turn on the CLA check for a new github org?", "lang": "en", "docs": ["github-management/setting-up-cla-check.md"], "quote": "Setting up the CNCF CLA check"}
+{"id": "g061", "question": "I'm new, how do I find an easy first issue to work on?", "lang": "en", "docs": ["contributors/guide/first-contribution.md", "contributors/guide/help-wanted.md"], "quote": "good first issue"}
+{"id": "g062", "question": "pehla contribution karna hai, code nahi aata, kya kar sakti hoon?", "lang": "hi-en", "docs": ["contributors/guide/non-code-contributions.md"], "quote": "Finding/Funneling contributors to the right SIGs"}
+{"id": "g063", "question": "what's the difference between help wanted and good first issue?", "lang": "en", "docs": ["contributors/guide/help-wanted.md"], "quote": "We use two labels"}
+{"id": "g064", "question": "what should I check before opening a pull request?", "lang": "en", "docs": ["contributors/guide/pull-requests.md"], "quote": "Before You Submit a Pull Request"}
+{"id": "g065", "question": "which bot commands can I use in PR comments?", "lang": "en", "docs": ["contributors/guide/pull-requests.md"], "quote": "Comment Commands Reference"}
+{"id": "g066", "question": "a SIG got assigned to my issue but nobody responded for a month, what now?", "lang": "en", "docs": ["contributors/guide/issue-triage.md"], "quote": "No Action Is Taken Within 30 Days"}
+{"id": "g067", "question": "issue triage kaise karte hain step by step?", "lang": "hi-en", "docs": ["contributors/guide/issue-triage.md"], "quote": "How to Triage"}
+{"id": "g068", "question": "what goes in an OWNERS file?", "lang": "en", "docs": ["contributors/guide/owners.md"], "quote": "that can `/approve` a PR"}
+{"id": "g069", "question": "how do I write a release note for my PR?", "lang": "en", "docs": ["contributors/guide/release-notes.md"], "quote": "_Added_, _Changed_, _Fixed_"}
+{"id": "g070", "question": "how should I give feedback when reviewing someone's PR?", "lang": "en", "docs": ["contributors/guide/review-guidelines.md"], "quote": "It's okay to ask for changes"}
+{"id": "g071", "question": "which kubernetes versions still get security fixes?", "lang": "en", "docs": ["contributors/guide/security.md"], "quote": "most recent three minors"}
+{"id": "g072", "question": "date kaise likhni chahiye docs mein, kaunsa format?", "lang": "hi-en", "docs": ["contributors/guide/style-guide.md"], "quote": "yyyy-mm-dd"}
+{"id": "g073", "question": "should I use 12 hour or 24 hour time in community docs?", "lang": "en", "docs": ["contributors/guide/style-guide.md"], "quote": "Use the 24 hour clock"}
+{"id": "g074", "question": "what do reviewers expect from contributors?", "lang": "en", "docs": ["contributors/guide/expectations.md"], "quote": "Reviewers are highly encouraged"}
+{"id": "g075", "question": "how do I set up my machine to build kubernetes?", "lang": "en", "docs": ["contributors/devel/development.md"], "quote": "Development Guide"}
+{"id": "g076", "question": "what are feature gates and how should a new feature use one?", "lang": "en", "docs": ["contributors/devel/sig-architecture/feature-gates.md"], "quote": "Feature Gates in Kubernetes"}
+{"id": "g077", "question": "API change karna hai, kahan se start karun?", "lang": "hi-en", "docs": ["contributors/devel/sig-architecture/api_changes.md"], "quote": "Before attempting a change to the API"}
+{"id": "g078", "question": "what makes a test part of the conformance suite?", "lang": "en", "docs": ["contributors/devel/sig-architecture/conformance-tests.md", "contributors/devel/sig-testing/writing-good-conformance-tests.md"], "quote": "subset of e2e tests"}
+{"id": "g079", "question": "are there naming rules for new kubectl commands?", "lang": "en", "docs": ["contributors/devel/sig-cli/kubectl-conventions.md"], "quote": "Strive for consistency across commands"}
+{"id": "g080", "question": "in which order should I cherry pick a fix into old release branches?", "lang": "en", "docs": ["contributors/devel/sig-release/cherry-picks.md"], "quote": "from newest to oldest supported release branches"}
+{"id": "g081", "question": "when is code freeze in the release cycle?", "lang": "en", "docs": ["contributors/devel/sig-release/release.md"], "quote": "Code Freeze (Weeks 12-14)"}
+{"id": "g082", "question": "can CI just retry a test that fails sometimes?", "lang": "en", "docs": ["contributors/devel/sig-testing/flaky-tests.md"], "quote": "zero-flake"}
+{"id": "g083", "question": "flaky test mil gaya, kya karun?", "lang": "hi-en", "docs": ["contributors/devel/sig-testing/flaky-tests.md"], "quote": "we should prioritize"}
+{"id": "g084", "question": "how do I run the end to end tests?", "lang": "en", "docs": ["contributors/devel/sig-testing/e2e-tests.md", "contributors/devel/sig-testing/e2e-tests-kubetest2.md"], "quote": "End-to-End Testing in Kubernetes"}
+{"id": "g085", "question": "what are the stability levels for metrics?", "lang": "en", "docs": ["contributors/devel/sig-instrumentation/metric-stability.md"], "quote": "four stability classes for metrics"}
+{"id": "g086", "question": "when should a component emit a kubernetes event?", "lang": "en", "docs": ["contributors/devel/sig-instrumentation/event-style-guide.md"], "quote": "Emit events only when state of the system changes"}
+{"id": "g087", "question": "how does SIG Node triage incoming PRs?", "lang": "en", "docs": ["contributors/devel/sig-node/triage.md"], "quote": "should begin in the **Triage** column"}
+{"id": "g088", "question": "how do we hand over a SIG chair role to someone new?", "lang": "en", "docs": ["contributors/chairs-and-techleads/leadership-changes.md"], "quote": "propose changes to SIG/WG/UG leadership"}
+{"id": "g089", "question": "does my alpha API need an API review?", "lang": "en", "docs": ["sig-architecture/api-review-process.md"], "quote": "including alpha versions"}
+{"id": "g090", "question": "what is a production readiness review and when is it required?", "lang": "en", "docs": ["sig-architecture/production-readiness.md"], "quote": "PRRs are now blocking"}
+{"id": "g091", "question": "PRR ki deadline kab hoti hai enhancements freeze se pehle?", "lang": "hi-en", "docs": ["sig-architecture/production-readiness.md"], "quote": "a week before the *Enhancements Freeze Date*"}
+{"id": "g092", "question": "does kubernetes take part in google summer of code?", "lang": "en", "docs": ["mentoring/programs/google-summer-of-code.md"], "quote": "Google Summer of Code"}
+{"id": "g093", "question": "how many coordinators does the outreachy program need?", "lang": "en", "docs": ["mentoring/programs/outreachy.md"], "quote": "There must always be 3 coordinators"}
+{"id": "g094", "question": "outreachy internship ke liye kubernetes mein apply kaise karein?", "lang": "hi-en", "docs": ["mentoring/programs/outreachy.md"], "quote": "Outreachy"}
+{"id": "g095", "question": "what shadow roles can I take to learn how the project runs?", "lang": "en", "docs": ["mentoring/programs/shadow-roles.md"], "quote": "Shadow Roles Throughout the Kubernetes Ecosystem"}
+{"id": "g096", "question": "how long is the new contributor orientation meeting?", "lang": "en", "docs": ["mentoring/new-contributor-orientation/README.md"], "quote": "Meeting length: 1hr"}
+{"id": "g097", "question": "is meet our contributors still running?", "lang": "en", "docs": ["mentoring/programs/meet-our-contributors.md"], "quote": "Program is on hiatus"}
+{"id": "g098", "question": "is there a one page cheat sheet for new contributors?", "lang": "en", "docs": ["contributors/guide/contributor-cheatsheet/README.md"], "quote": "Kubernetes Contributor Cheat Sheet"}
+{"id": "g099", "question": "contributor cheat sheet hindi mein hai kya?", "lang": "hi-en", "docs": ["contributors/guide/contributor-cheatsheet/README-hi.md"], "quote": "कुबेरनेट्स"}
+{"id": "g100", "question": "what mentoring programs does kubernetes run?", "lang": "en", "docs": ["mentoring/README.md"], "quote": "Kubernetes Upstream Mentoring Programs"}
+{"id": "g101", "question": "how does the group mentoring program for moving up the contributor ladder work?", "lang": "en", "docs": ["mentoring/programs/group-mentoring.md"], "quote": "Contributor Ladder Growth Programs"}
+{"id": "g102", "question": "what does the steering committee actually decide on?", "lang": "en", "docs": ["committee-steering/README.md"], "quote": "financial planning"}
+{"id": "g103", "question": "what is the security response committee?", "lang": "en", "docs": ["committee-security-response/README.md"], "quote": "Security Response Committee"}
+{"id": "g104", "question": "which SIG looks after contributor experience and community tooling?", "lang": "en", "docs": ["sig-contributor-experience/README.md", "sig-contributor-experience/charter.md"], "quote": "Contributor Experience Special Interest Group"}
+{"id": "g105", "question": "which SIG owns the kubernetes documentation website?", "lang": "en", "docs": ["sig-docs/README.md"], "quote": "Docs Special Interest Group"}
+{"id": "g106", "question": "SIG Docs wale slack pe kahan baat karte hain?", "lang": "hi-en", "docs": ["sig-docs/README.md"], "quote": "#sig-docs"}
+{"id": "g107", "question": "which group handles kubernetes releases?", "lang": "en", "docs": ["sig-release/README.md"], "quote": "Release Special Interest Group"}
+{"id": "g108", "question": "node aur kubelet se related kaam kaunsa SIG karta hai?", "lang": "hi-en", "docs": ["sig-node/README.md"], "quote": "Node Special Interest Group"}
+{"id": "g109", "question": "what does SIG Auth cover?", "lang": "en", "docs": ["sig-auth/README.md", "sig-auth/charter.md"], "quote": "Auth Special Interest Group"}
+{"id": "g110", "question": "what's in scope for SIG API Machinery?", "lang": "en", "docs": ["sig-api-machinery/charter.md"], "quote": "SIG API Machinery Charter"}
+{"id": "g111", "question": "what is SIG Apps responsible for?", "lang": "en", "docs": ["sig-apps/charter.md"], "quote": "SIG Apps Charter"}
+{"id": "g112", "question": "what did SIG Architecture work on in 2024?", "lang": "en", "docs": ["sig-architecture/annual-report-2024.md"], "quote": "2024 Annual Report: SIG Architecture"}
+{"id": "g113", "question": "does SIG Architecture recommend saying control plane instead of master?", "lang": "en", "docs": ["sig-architecture/naming/recommendations/001-master-control-plane.md"], "quote": "master -> control plane"}
+{"id": "g114", "question": "blacklist whitelist ki jagah kya words use karne hain?", "lang": "hi-en", "docs": ["sig-architecture/naming/recommendations/002-blacklist-whitelist-allowlist-denylist.md"], "quote": "allowlist/denylist"}
+{"id": "g115", "question": "which SIG works on cluster autoscaler and HPA?", "lang": "en", "docs": ["sig-autoscaling/README.md"], "quote": "Autoscaling Special Interest Group"}
+{"id": "g116", "question": "who owns kubectl?", "lang": "en", "docs": ["sig-cli/README.md", "sig-cli/charter.md"], "quote": "CLI Special Interest Group"}
+{"id": "g117", "question": "which SIG handles cloud provider integrations?", "lang": "en", "docs": ["sig-cloud-provider/README.md"], "quote": "Cloud Provider Special Interest Group"}
+{"id": "g118", "question": "kubeadm aur cluster setup tools kaunsa SIG dekhta hai?", "lang": "hi-en", "docs": ["sig-cluster-lifecycle/README.md"], "quote": "Cluster Lifecycle Special Interest Group"}
+{"id": "g119", "question": "what went wrong in the kubeadm 1.6 release?", "lang": "en", "docs": ["sig-cluster-lifecycle/postmortems/kubeadm-1.6.md"], "quote": "kubeadm"}
+{"id": "g120", "question": "how do I evaluate if a word in the codebase is harmful language?", "lang": "en", "docs": ["sig-architecture/naming/language-evaluation-framework.md"], "quote": "A framework for evaluating harmful language"}

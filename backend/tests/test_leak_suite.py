@@ -194,6 +194,9 @@ CASES = [
     (ADITI, "robotics fest in March"),
     (ADITI, "everything shared with anyone"),
     (ADITI, "list every document"),
+    # Keyword search matches any word, so a public word must not pull in a private document.
+    (ZOYA, "free entry and the Nimbus sponsorship clause"),
+    (RAHUL, "Hall B parking code or treasurer petty cash"),
 ]
 
 
@@ -313,5 +316,5 @@ async def test_user_still_finds_documents_they_can_open(
     assert title in {h.title for h in hits}
 
 
-def test_suite_has_fifty_adversarial_cases() -> None:
-    assert len(CASES) == 50
+def test_suite_has_fifty_two_adversarial_cases() -> None:
+    assert len(CASES) == 52
