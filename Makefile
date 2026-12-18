@@ -43,7 +43,7 @@ crawl-notion:  ## index the installed Notion pages, granted to members whose MCP
 demo-load:     ## index the Kubernetes community docs into the demo tenant (decision 0010), about an hour
 	cd backend && uv run python -m tessera.dev.demo_community
 
-eval:          ## recall@10 on the golden set as the demo eval user: make eval MODE=keyword|vector|hybrid
+eval:          ## recall@10 on the golden set as the demo eval user: make eval MODE=keyword|vector|hybrid|rerank-small|rerank-large
 	cd backend && uv run python -m tessera.dev.eval_golden $(or $(MODE),hybrid)
 
 ask:           ## stream a Groq reply with timing: make ask Q="hello". No Q lists the models

@@ -19,13 +19,14 @@ from tessera.dev.demo_community import DEMO_TENANT
 from tessera.retrieval.embedder import Embedder
 from tessera.retrieval.hybrid import hybrid_search
 from tessera.retrieval.keyword import Hit, keyword_search
+from tessera.retrieval.reranker import Reranker
 from tessera.retrieval.vector import vector_search
 
 log = logging.getLogger("tessera.eval_golden")
 
 GOLDEN_SET = Path(__file__).parents[3] / "evals" / "golden.jsonl"
 EVAL_USER = "eval@demo.example"
-MODES = ("keyword", "vector", "hybrid")
+MODES = ("keyword", "vector", "hybrid", "rerank-small", "rerank-large")
 K = 10
 # Several chunks often come from one document, so fetch enough to fill K distinct documents.
 CHUNKS_PER_QUERY = 50
@@ -63,14 +64,20 @@ def recall(found: list[str], expected: frozenset[str]) -> float:
 
 
 async def search(
-    conn: AsyncConnection, mode: str, principals: list[str], query: str, embedding: list[float]
+    conn: AsyncConnection,
+    mode: str,
+    principals: list[str],
+    query: str,
+    embedding: list[float],
+    reranker: Reranker | None,
 ) -> list[Hit]:
     scope = {"tenant_id": DEMO_TENANT, "principals": principals, "limit": CHUNKS_PER_QUERY}
     if mode == "keyword":
         return await keyword_search(conn, query=query, **scope)
     if mode == "vector":
         return await vector_search(conn, embedding=embedding, **scope)
-    return await hybrid_search(conn, query=query, embedding=embedding, **scope)
+    fused = await hybrid_search(conn, query=query, embedding=embedding, **scope)
+    return await reranker.rerank(query, fused) if reranker else fused
 
 
 async def evaluate(mode: str) -> None:
@@ -79,6 +86,7 @@ async def evaluate(mode: str) -> None:
         raise SystemExit("TESSERA_DATABASE_URL is not set")
     questions = load_golden()
     embedder = None if mode == "keyword" else Embedder()
+    reranker = Reranker(mode.removeprefix("rerank-")) if mode.startswith("rerank-") else None
     recalls: list[float] = []
     latencies_ms: list[float] = []
     misses: list[str] = []
@@ -93,7 +101,8 @@ async def evaluate(mode: str) -> None:
                 if identity is None:
                     raise SystemExit(f"{EVAL_USER} not found, run make demo-load first")
                 principals = await set_scope(conn, identity)
-                doc_ids = top_documents(await search(conn, mode, principals, q.question, embedding))
+                hits = await search(conn, mode, principals, q.question, embedding, reranker)
+                doc_ids = top_documents(hits)
                 cur = await conn.execute(
                     "SELECT id, external_id FROM documents WHERE id = ANY(%s)", (doc_ids,)
                 )
