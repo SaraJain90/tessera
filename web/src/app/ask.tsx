@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { type AnswerEvent, type Source, streamAnswer } from "@/lib/answer";
+import { type Community, fetchMe, signOut as endSession, switchTo } from "@/lib/me";
 
-import { Landing } from "./landing";
 import { LockIcon, Logo } from "./logo";
+import { CommunityMenu } from "./menu";
 
 import styles from "./page.module.css";
 
@@ -62,90 +64,10 @@ function SourceCards({ sources }: { sources: Source[] }) {
   );
 }
 
-type Community = { tenant_id: string; name: string; current: boolean };
-
-function CommunityMenu({
-  communities,
-  onSwitch,
-}: {
-  communities: Community[];
-  onSwitch: (tenantId: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const current = communities.find((c) => c.current);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (
-        e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node)
-      )
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  if (!current) return null;
-  // A member of one community has nothing to switch to, so the name is just a label.
-  if (communities.length < 2) return <span className={styles.community}>{current.name}</span>;
-
-  return (
-    <div className={styles.communityMenu} ref={menu}>
-      <button
-        type="button"
-        className={styles.communityButton}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span className={styles.communityName}>{current.name}</span>
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      </button>
-      {open && (
-        <div className={styles.communityList} role="menu" aria-label="Switch community">
-          <p className={styles.communityHint}>Your communities</p>
-          {communities.map((c) => (
-            <button
-              key={c.tenant_id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={c.current}
-              className={styles.communityItem}
-              onClick={() => {
-                setOpen(false);
-                if (!c.current) onSwitch(c.tenant_id);
-              }}
-            >
-              <span>{c.name}</span>
-              {c.current && (
-                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path
-                    d="M3 7.5 6 10.5 11 4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                  />
-                </svg>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Ask() {
   // undefined while checking, null when signed out.
-  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  // Empty until /auth/me answers.
+  const [email, setEmail] = useState("");
   const [communities, setCommunities] = useState<Community[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [question, setQuestion] = useState("");
@@ -157,15 +79,22 @@ export function Ask() {
   const [timing, setTiming] = useState<Timing>({});
   const inFlight = useRef<AbortController | null>(null);
 
+  const router = useRouter();
+
+  async function refreshMe() {
+    const me = await fetchMe();
+    // Signed out, or the session ended elsewhere: the landing page has the sign-in button.
+    if (!me) return router.replace("/");
+    setEmail(me.email);
+    setCommunities(me.communities);
+    setIsAdmin(me.is_admin);
+  }
+
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((me) => {
-        setEmail(me?.email ?? null);
-        setCommunities(me?.communities ?? []);
-        setIsAdmin(me?.is_admin ?? false);
-      })
-      .catch(() => setEmail(null));
+    // setState runs after the fetch resolves, not during the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshMe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function clearAnswer() {
@@ -179,27 +108,17 @@ export function Ask() {
 
   async function switchCommunity(tenantId: string) {
     clearAnswer();
-    const r = await fetch("/api/auth/switch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tenant_id: tenantId }),
-    });
-    if (r.ok) {
-      setCommunities((all) => all.map((c) => ({ ...c, current: c.tenant_id === tenantId })));
-      // Admin rights belong to one community, so ask again after moving.
-      const me = await fetch("/api/auth/me").then((m) => (m.ok ? m.json() : null));
-      setIsAdmin(me?.is_admin ?? false);
-    } else if (r.status === 401) {
-      setEmail(null);
-    } else {
-      setError("Couldn't switch community. Try again.");
-    }
+    const status = await switchTo(tenantId);
+    if (status === 401) return router.replace("/");
+    if (status >= 300) return setError("Couldn't switch community. Try again.");
+    // Admin rights belong to one community, so ask again after moving.
+    await refreshMe();
   }
 
   async function signOut() {
     inFlight.current?.abort();
-    await fetch("/api/auth/logout", { method: "POST" });
-    setEmail(null);
+    await endSession();
+    router.replace("/");
   }
 
   async function ask(event: React.FormEvent) {
@@ -230,7 +149,7 @@ export function Ask() {
     try {
       const status = await streamAnswer(question, onEvent, controller.signal);
       // The session expired or was ended elsewhere.
-      if (status === 401) setEmail(null);
+      if (status === 401) router.replace("/");
     } catch {
       if (!controller.signal.aborted) setError("Lost the connection to Tessera.");
     } finally {
@@ -241,8 +160,7 @@ export function Ask() {
     }
   }
 
-  if (email === undefined) return null;
-  if (email === null) return <Landing />;
+  if (!email) return null;
 
   // While answering, show everything being read. Once done, lead with what the answer cites.
   const cited = new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));

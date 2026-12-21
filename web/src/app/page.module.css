@@ -139,6 +139,16 @@
   background: var(--bg);
 }
 
+a.communityItem {
+  text-decoration: none;
+}
+
+.menuRule {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 .communityItem[aria-checked="true"] {
   font-weight: 600;
 }

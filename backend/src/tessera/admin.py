@@ -52,6 +52,16 @@ class Member:
 
 
 @dataclass(frozen=True)
+class AdminDocument:
+    doc_id: UUID
+    title: str
+    url: str | None
+    updated_at: datetime | None
+    # Who can open it, in words: emails, "Core team (group)", "Anyone at college.edu".
+    access: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Overview:
     sources: list[SourceStats]
     groups: list[Group]
@@ -92,3 +102,9 @@ async def set_member(conn: AsyncConnection, email: str, group_ids: list[UUID]) -
 
 async def remove_member(conn: AsyncConnection, user_id: UUID) -> None:
     await _call(conn, "SELECT tessera_admin_remove_member(%s)", (user_id,))
+
+
+async def documents(conn: AsyncConnection, source: str) -> list[AdminDocument]:
+    """Every live document from one source, with who can open it. Titles only, never text."""
+    rows = await _call(conn, "SELECT * FROM tessera_admin_documents(%s)", (source,))
+    return [AdminDocument(**{**r, "access": tuple(r["access"])}) for r in rows]

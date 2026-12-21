@@ -186,6 +186,7 @@ class CommunityOut(BaseModel):
     tenant_id: UUID
     name: str
     current: bool
+    is_admin: bool
 
 
 class Me(BaseModel):
@@ -211,7 +212,12 @@ async def me(request: Request, user: Annotated[UserIdentity, Depends(current_use
 
 def outs(communities: list[Community], user: UserIdentity) -> list[CommunityOut]:
     return [
-        CommunityOut(tenant_id=c.tenant_id, name=c.name, current=c.tenant_id == user.tenant_id)
+        CommunityOut(
+            tenant_id=c.tenant_id,
+            name=c.name,
+            current=c.tenant_id == user.tenant_id,
+            is_admin=c.is_admin,
+        )
         for c in communities
     ]
 
@@ -334,6 +340,23 @@ async def admin_overview(
             for m in found.members
         ],
     )
+
+
+class AdminDocumentOut(BaseModel):
+    doc_id: UUID
+    title: str
+    url: str | None
+    updated_at: datetime | None
+    access: list[str]
+
+
+@app.get("/admin/sources/{source}/documents")
+async def admin_source_documents(
+    request: Request, source: str, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> list[AdminDocumentOut]:
+    async with admin_scope(request, user) as conn:
+        found = await admin.documents(conn, source)
+    return [AdminDocumentOut(**{**vars(d), "access": list(d.access)}) for d in found]
 
 
 @app.put("/admin/members")

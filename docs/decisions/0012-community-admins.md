@@ -27,8 +27,12 @@ add someone to a community.
   finds a user who is an admin of `tessera.tenant_id` and whose `user:` principal is in
   `tessera.principals`, the settings `set_scope` puts on the transaction. It raises otherwise.
 - The API checks `is_admin` first and answers 403, so the database check is a second lock.
-- Admins see document and chunk counts per source and the last full crawl time, never titles or
-  text of documents they can't open themselves.
+- Admins see document and chunk counts per source and the last full crawl time.
+- Updated 2026-12-21: admins also see every document's **title** and **who can open it**, like a
+  Google Workspace admin, including documents they can't open themselves
+  (`006_admin_documents.sql`). They never see document **text**: that still only reaches people
+  the ACL allows, through search. Chosen so an admin can check that sharing came through as
+  intended; the cost is that a private title ("Hostel warden contacts") is visible to admins.
 - Admins can't be removed through the site, so a community can't lose its last admin by accident.
 - A full crawl that finishes records `sync_cursors.last_success_at`. A crawl that fails part way
   does not.

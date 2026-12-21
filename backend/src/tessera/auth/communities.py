@@ -12,6 +12,8 @@ from tessera.config import get_settings
 class Community:
     tenant_id: UUID
     name: str
+    # Admin of this community. Admin of one says nothing about another.
+    is_admin: bool = False
 
 
 def served_tenants() -> list[UUID]:
@@ -32,9 +34,12 @@ async def communities_for(conn: AsyncConnection, email: str) -> list[Community]:
     """
     served = served_tenants()
     cur = await conn.execute(
-        "SELECT t.id, t.name FROM users u JOIN tenants t ON t.id = u.tenant_id "
+        "SELECT t.id, t.name, u.is_admin FROM users u JOIN tenants t ON t.id = u.tenant_id "
         "WHERE u.email = %s AND u.tenant_id = ANY(%s)",
         (email.lower(), served),
     )
-    found = {row["id"]: Community(row["id"], row["name"]) for row in await cur.fetchall()}
+    found = {
+        row["id"]: Community(row["id"], row["name"], row["is_admin"])
+        for row in await cur.fetchall()
+    }
     return [found[t] for t in served if t in found]

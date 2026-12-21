@@ -203,3 +203,48 @@ async def test_removing_an_admin_is_a_conflict(
 ) -> None:
     await sign_in(client, admin_conn, ADITI)
     assert (await client.delete(f"/admin/members/{ADITI}")).status_code == 409
+
+
+async def test_admin_sees_every_title_and_who_can_open_it(
+    app_conn: AsyncConnection, aditi_is_admin: None
+) -> None:
+    await scoped(app_conn, "aditi@college.edu")
+    found = {d.title: d.access for d in await admin.documents(app_conn, "google")}
+    assert found == {
+        "Sponsor contracts 2026": ("aditi@college.edu",),
+        "Fest budget plan": ("Core team (group)",),
+        "Volunteer schedule": ("Anyone at college.edu",),
+        "Guest speaker welcome pack": ("Core team (group)", "zoya.guest@gmail.com"),
+        "Fest FAQ": ("Everyone in the community",),
+        # Shared with nobody Tessera knows, so nobody here can open it.
+        "Unsynced draft": (),
+    }
+
+
+async def test_a_member_cannot_list_documents(
+    app_conn: AsyncConnection, aditi_is_admin: None
+) -> None:
+    await scoped(app_conn, "rahul@college.edu")
+    with pytest.raises(admin.NotAdmin):
+        await admin.documents(app_conn, "google")
+
+
+async def test_document_list_gives_titles_and_access_but_no_text(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_is_admin: None
+) -> None:
+    await sign_in(client, admin_conn, RAHUL)
+    assert (await client.get("/admin/sources/google/documents")).status_code == 403
+
+    await sign_in(client, admin_conn, ADITI)
+    r = await client.get("/admin/sources/google/documents")
+    assert r.status_code == 200
+    assert {d["title"] for d in r.json()} >= {"Sponsor contracts 2026", "Fest FAQ"}
+    assert all(set(d) == {"doc_id", "title", "url", "updated_at", "access"} for d in r.json())
+
+
+async def test_communities_say_where_you_are_admin(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_is_admin: None
+) -> None:
+    await sign_in(client, admin_conn, ADITI)
+    [community] = (await client.get("/auth/me")).json()["communities"]
+    assert community["is_admin"] is True

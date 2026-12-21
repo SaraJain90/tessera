@@ -99,7 +99,14 @@ async def test_me_names_the_signed_in_user(
         "email": "rahul@college.edu",
         "is_admin": False,
         "community": "Dev college club",
-        "communities": [{"tenant_id": str(TENANT), "name": "Dev college club", "current": True}],
+        "communities": [
+            {
+                "tenant_id": str(TENANT),
+                "name": "Dev college club",
+                "current": True,
+                "is_admin": False,
+            }
+        ],
     }
 
 

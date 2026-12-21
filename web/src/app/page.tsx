@@ -1,5 +1,5 @@
-import { Ask } from "./ask";
+import { Home } from "./home";
 
-export default function Home() {
-  return <Ask />;
+export default function Root() {
+  return <Home />;
 }

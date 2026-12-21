@@ -17,14 +17,14 @@ type Group = { group_id: string; name: string };
 type Member = { user_id: string; email: string; is_admin: boolean; group_ids: string[] };
 type Overview = { community: string; sources: SourceStats[]; groups: Group[]; members: Member[] };
 
-const SOURCE_NAMES: Record<string, string> = {
+export const SOURCE_NAMES: Record<string, string> = {
   google: "Google Drive",
   notion: "Notion",
   github: "GitHub",
   slack: "Slack",
 };
 
-function ago(iso: string | null): string {
+export function ago(iso: string | null): string {
   if (!iso) return "Never synced";
   const minutes = Math.round((Date.parse(iso) - Date.now()) / 60000);
   const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
@@ -240,9 +240,14 @@ export function Admin() {
           <Logo size={20} />
           Tessera
         </Link>
-        <Link href="/" className={styles.back}>
-          ← Back to search
-        </Link>
+        <nav className={styles.nav}>
+          <Link href="/help" className={styles.back}>
+            Help
+          </Link>
+          <Link href="/ask" className={styles.back}>
+            ← Back to Ask
+          </Link>
+        </nav>
       </header>
 
       <main className={styles.main}>
@@ -276,11 +281,14 @@ export function Admin() {
           ) : (
             <ul className={styles.sources}>
               {overview.sources.map((s) => (
-                <li key={s.source} className={styles.source}>
-                  <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
-                  <span className={styles.sourceCount}>{s.documents}</span>
-                  <span className={styles.muted}>documents · {s.chunks} passages</span>
-                  <span className={styles.synced}>{ago(s.last_synced)}</span>
+                <li key={s.source}>
+                  <Link href={`/admin/sources/${s.source}`} className={styles.source}>
+                    <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
+                    <span className={styles.sourceCount}>{s.documents}</span>
+                    <span className={styles.muted}>documents · {s.chunks} passages</span>
+                    <span className={styles.synced}>{ago(s.last_synced)}</span>
+                    <span className={styles.view}>View documents →</span>
+                  </Link>
                 </li>
               ))}
             </ul>
