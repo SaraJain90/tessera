@@ -30,7 +30,7 @@ async def _main(emails: list[str]) -> None:
         raise SystemExit("TESSERA_ADMIN_DATABASE_URL is not set")
     async with await AsyncConnection.connect(url, row_factory=dict_row, autocommit=True) as conn:
         await conn.execute(
-            "INSERT INTO tenants (id, name) VALUES (%s, 'Drive workspace') "
+            "INSERT INTO tenants (id, name) VALUES (%s, 'Udaan 2027') "
             "ON CONFLICT (id) DO NOTHING",
             (DRIVE_TENANT,),
         )

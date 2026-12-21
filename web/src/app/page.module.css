@@ -54,22 +54,98 @@
 
 .community {
   flex: none;
-  max-width: 220px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: inherit;
   font-weight: 500;
   color: var(--text);
 }
 
-select.community {
+.communityMenu {
+  position: relative;
+  flex: none;
+}
+
+.communityButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 14px 0 16px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: transparent;
   cursor: pointer;
+}
+
+.communityButton:hover,
+.communityButton[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.communityButton svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.communityName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.communityList {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(26 26 26 / 0.12);
+}
+
+.communityHint {
+  margin: 4px 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.communityItem {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.communityItem:hover,
+.communityItem:focus-visible {
+  background: var(--bg);
+}
+
+.communityItem[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.communityItem svg {
+  flex: none;
+  color: var(--accent);
 }
 
 .signOut {

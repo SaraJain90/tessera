@@ -63,6 +63,85 @@ function SourceCards({ sources }: { sources: Source[] }) {
 
 type Community = { tenant_id: string; name: string; current: boolean };
 
+function CommunityMenu({
+  communities,
+  onSwitch,
+}: {
+  communities: Community[];
+  onSwitch: (tenantId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const current = communities.find((c) => c.current);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  if (!current) return null;
+  // A member of one community has nothing to switch to, so the name is just a label.
+  if (communities.length < 2) return <span className={styles.community}>{current.name}</span>;
+
+  return (
+    <div className={styles.communityMenu} ref={menu}>
+      <button
+        type="button"
+        className={styles.communityButton}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={styles.communityName}>{current.name}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      {open && (
+        <div className={styles.communityList} role="menu" aria-label="Switch community">
+          <p className={styles.communityHint}>Your communities</p>
+          {communities.map((c) => (
+            <button
+              key={c.tenant_id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={c.current}
+              className={styles.communityItem}
+              onClick={() => {
+                setOpen(false);
+                if (!c.current) onSwitch(c.tenant_id);
+              }}
+            >
+              <span>{c.name}</span>
+              {c.current && (
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M3 7.5 6 10.5 11 4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                  />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Ask() {
   // undefined while checking, null when signed out.
   const [email, setEmail] = useState<string | null | undefined>(undefined);
@@ -174,22 +253,7 @@ export function Ask() {
           Tessera
         </span>
         <div className={styles.account}>
-          {communities.length > 1 ? (
-            <select
-              className={styles.community}
-              aria-label="Community"
-              value={communities.find((c) => c.current)?.tenant_id}
-              onChange={(e) => switchCommunity(e.target.value)}
-            >
-              {communities.map((c) => (
-                <option key={c.tenant_id} value={c.tenant_id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className={styles.community}>{communities[0]?.name}</span>
-          )}
+          <CommunityMenu communities={communities} onSwitch={switchCommunity} />
           <span className={styles.avatar} aria-hidden="true">
             {email[0].toUpperCase()}
           </span>

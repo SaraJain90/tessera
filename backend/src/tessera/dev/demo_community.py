@@ -90,7 +90,7 @@ async def download(http: httpx.AsyncClient) -> dict[str, str]:
 async def create_demo_tenant(conn: AsyncConnection, tenant_id: UUID) -> None:
     async with conn.transaction():
         await conn.execute(
-            "INSERT INTO tenants (id, name) VALUES (%s, 'Kubernetes community (demo)') "
+            "INSERT INTO tenants (id, name) VALUES (%s, 'Kubernetes') "
             "ON CONFLICT (id) DO NOTHING",
             (tenant_id,),
         )
