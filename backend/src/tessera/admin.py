@@ -53,6 +53,8 @@ class Member:
     email: str
     is_admin: bool
     group_ids: tuple[UUID, ...]
+    # None means invited: no Google sign-in has proven this email exists and is theirs yet.
+    last_signed_in_at: datetime | None
 
 
 @dataclass(frozen=True)

@@ -160,3 +160,36 @@ async def test_stolen_code_without_the_verifier_is_rejected(
     client.cookies.set(LOGIN_COOKIE, f"{params['state']}.{params['nonce']}.guessed-verifier")
     r = await client.get("/auth/google/callback", params={"code": "c", "state": params["state"]})
     assert r.status_code == 401
+
+
+async def signed_in_at(admin_conn: AsyncConnection, email: str) -> object:
+    cur = await admin_conn.execute(
+        "SELECT last_signed_in_at FROM users WHERE email = %s AND tenant_id = %s",
+        (email, "00000000-0000-0000-0000-000000000001"),
+    )
+    return (await cur.fetchone())["last_signed_in_at"]
+
+
+async def test_first_google_sign_in_turns_an_invite_into_a_member(
+    client: httpx.AsyncClient, google: FakeGoogle, admin_conn: AsyncConnection
+) -> None:
+    invited = "new.invite@college.edu"
+    await admin_conn.execute(
+        "INSERT INTO users (tenant_id, email) VALUES (%s, %s)",
+        ("00000000-0000-0000-0000-000000000001", invited),
+    )
+    try:
+        assert await signed_in_at(admin_conn, invited) is None
+        await sign_in(client, google, invited)
+        assert await signed_in_at(admin_conn, invited) is not None
+    finally:
+        await admin_conn.execute("DELETE FROM users WHERE email = %s", (invited,))
+
+
+async def test_the_api_role_can_record_sign_ins_and_nothing_else_about_users(
+    app_conn: AsyncConnection,
+) -> None:
+    from psycopg import errors
+
+    with pytest.raises(errors.InsufficientPrivilege):
+        await app_conn.execute("UPDATE users SET is_admin = true")

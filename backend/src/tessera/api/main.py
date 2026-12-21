@@ -164,6 +164,10 @@ async def google_callback(
         if user is None:
             raise HTTPException(status_code=403, detail="not a member of this community")
         session = await create_session(conn, user.user_id, google.hosted_domain)
+        # Google has now proven this account exists and is theirs: invited becomes joined.
+        await conn.execute(
+            "UPDATE users SET last_signed_in_at = now() WHERE id = %s", (user.user_id,)
+        )
 
     response = RedirectResponse("/", status_code=303)
     set_session_cookie(response, session)
@@ -288,6 +292,7 @@ class MemberOut(BaseModel):
     email: str
     is_admin: bool
     group_ids: list[UUID]
+    last_signed_in_at: datetime | None
 
 
 class AdminOverview(BaseModel):
@@ -337,12 +342,7 @@ async def admin_overview(
         community=community,
         sources=[SourceOut(**vars(s)) for s in found.sources],
         groups=[GroupOut(group_id=g.group_id, name=g.name) for g in found.groups],
-        members=[
-            MemberOut(
-                user_id=m.user_id, email=m.email, is_admin=m.is_admin, group_ids=list(m.group_ids)
-            )
-            for m in found.members
-        ],
+        members=[MemberOut(**{**vars(m), "group_ids": list(m.group_ids)}) for m in found.members],
     )
 
 

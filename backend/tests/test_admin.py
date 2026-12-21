@@ -88,6 +88,15 @@ async def test_overview_counts_documents_without_returning_any_text(
     ]
 
 
+async def test_a_new_member_shows_as_invited_until_they_sign_in(
+    app_conn: AsyncConnection, aditi_is_admin: None
+) -> None:
+    await scoped(app_conn, "aditi@college.edu")
+    await admin.set_member(app_conn, "new.invite@college.edu", [])
+    members = {m.email: m for m in (await admin.overview(app_conn)).members}
+    assert members["new.invite@college.edu"].last_signed_in_at is None
+
+
 async def test_set_member_adds_and_then_replaces_groups(
     app_conn: AsyncConnection, aditi_is_admin: None
 ) -> None:
