@@ -61,9 +61,12 @@ function SourceCards({ sources }: { sources: Source[] }) {
   );
 }
 
+type Community = { tenant_id: string; name: string; current: boolean };
+
 export function Ask() {
   // undefined while checking, null when signed out.
   const [email, setEmail] = useState<string | null | undefined>(undefined);
+  const [communities, setCommunities] = useState<Community[]>([]);
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
@@ -76,9 +79,37 @@ export function Ask() {
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
-      .then((me) => setEmail(me?.email ?? null))
+      .then((me) => {
+        setEmail(me?.email ?? null);
+        setCommunities(me?.communities ?? []);
+      })
       .catch(() => setEmail(null));
   }, []);
+
+  function clearAnswer() {
+    inFlight.current?.abort();
+    setAsked("");
+    setAnswer("");
+    setSources([]);
+    setError(null);
+    setTiming({});
+  }
+
+  async function switchCommunity(tenantId: string) {
+    clearAnswer();
+    const r = await fetch("/api/auth/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant_id: tenantId }),
+    });
+    if (r.ok) {
+      setCommunities((all) => all.map((c) => ({ ...c, current: c.tenant_id === tenantId })));
+    } else if (r.status === 401) {
+      setEmail(null);
+    } else {
+      setError("Couldn't switch community. Try again.");
+    }
+  }
 
   async function signOut() {
     inFlight.current?.abort();
@@ -143,6 +174,22 @@ export function Ask() {
           Tessera
         </span>
         <div className={styles.account}>
+          {communities.length > 1 ? (
+            <select
+              className={styles.community}
+              aria-label="Community"
+              value={communities.find((c) => c.current)?.tenant_id}
+              onChange={(e) => switchCommunity(e.target.value)}
+            >
+              {communities.map((c) => (
+                <option key={c.tenant_id} value={c.tenant_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className={styles.community}>{communities[0]?.name}</span>
+          )}
           <span className={styles.avatar} aria-hidden="true">
             {email[0].toUpperCase()}
           </span>

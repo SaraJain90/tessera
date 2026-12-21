@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from tessera.acl.principals import UserIdentity, load_identity, set_scope
 from tessera.answers.prompt import select_sources
 from tessera.answers.stream import answer_events
+from tessera.auth.communities import Community, communities_for
 from tessera.auth.google_signin import LoginAttempt, SignInFailed, authorize_url, exchange_code
 from tessera.auth.id_token import GoogleKeys, InvalidIdToken, verify_id_token
 from tessera.auth.sessions import SESSION_LIFETIME, create_session, end_session, session_user
@@ -152,31 +153,91 @@ async def google_callback(
         raise HTTPException(status_code=401, detail="sign-in failed") from e
 
     async with request.app.state.pool.connection() as conn:
-        user = await load_identity(conn, UUID(get_settings().tenant_id), google.email)
+        # A member of several communities starts in the first one the site lists.
+        communities = await communities_for(conn, google.email)
+        if not communities:
+            raise HTTPException(status_code=403, detail="not a member of this community")
+        user = await load_identity(conn, communities[0].tenant_id, google.email)
         if user is None:
             raise HTTPException(status_code=403, detail="not a member of this community")
         session = await create_session(conn, user.user_id, google.hosted_domain)
 
     response = RedirectResponse("/", status_code=303)
+    set_session_cookie(response, session)
+    response.delete_cookie(LOGIN_COOKIE)
+    return response
+
+
+def set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        session,
+        token,
         max_age=int(SESSION_LIFETIME.total_seconds()),
         httponly=True,
         samesite="lax",
         secure=secure_cookies(),
     )
-    response.delete_cookie(LOGIN_COOKIE)
-    return response
+
+
+class CommunityOut(BaseModel):
+    tenant_id: UUID
+    name: str
+    current: bool
 
 
 class Me(BaseModel):
     email: str
+    community: str
+    # Every community this email can switch to, the current one included.
+    communities: list[CommunityOut]
 
 
 @app.get("/auth/me")
-async def me(user: Annotated[UserIdentity, Depends(current_user)]) -> Me:
-    return Me(email=user.email)
+async def me(request: Request, user: Annotated[UserIdentity, Depends(current_user)]) -> Me:
+    async with request.app.state.pool.connection() as conn:
+        communities = await communities_for(conn, user.email)
+    current = next((c.name for c in communities if c.tenant_id == user.tenant_id), "")
+    return Me(email=user.email, community=current, communities=outs(communities, user))
+
+
+def outs(communities: list[Community], user: UserIdentity) -> list[CommunityOut]:
+    return [
+        CommunityOut(tenant_id=c.tenant_id, name=c.name, current=c.tenant_id == user.tenant_id)
+        for c in communities
+    ]
+
+
+class SwitchRequest(BaseModel):
+    tenant_id: UUID
+
+
+@app.post("/auth/switch", status_code=204)
+async def switch_community(
+    request: Request,
+    response: Response,
+    body: SwitchRequest,
+    tessera_session: Annotated[str | None, Cookie()] = None,
+) -> None:
+    """Moves a signed-in member into another served community they belong to.
+
+    A new session replaces the old one, so a session only ever names one tenant.
+    """
+    if not tessera_session:
+        raise HTTPException(status_code=401, detail="not signed in")
+    async with request.app.state.pool.connection() as conn:
+        old = await session_user(conn, tessera_session)
+        if old is None:
+            raise HTTPException(status_code=401, detail="not signed in")
+        allowed = {c.tenant_id for c in await communities_for(conn, old.email)}
+        # 404 rather than 403: a member of one community learns nothing about another's id.
+        if body.tenant_id not in allowed:
+            raise HTTPException(status_code=404, detail="no such community")
+        user = await load_identity(conn, body.tenant_id, old.email)
+        if user is None:
+            raise HTTPException(status_code=404, detail="no such community")
+        token = await create_session(conn, user.user_id, old.signed_in_domain)
+        await end_session(conn, tessera_session)
+    set_session_cookie(response, token)
 
 
 @app.post("/auth/logout", status_code=204)

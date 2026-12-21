@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 import httpx
 import pytest
@@ -8,9 +9,10 @@ from psycopg import AsyncConnection
 from tessera.answers import stream
 from tessera.answers.prompt import NOT_FOUND
 from tessera.api.main import SESSION_COOKIE
+from tessera.auth.communities import communities_for
 from tessera.auth.sessions import create_session
 from tessera.config import get_settings
-from tessera.dev.seed import ADITI, RAHUL, ZOYA
+from tessera.dev.seed import ADITI, OTHER_TENANT, RAHUL, TENANT, ZOYA
 
 from .conftest import requires_db
 
@@ -93,7 +95,11 @@ async def test_me_names_the_signed_in_user(
 ) -> None:
     client.cookies.set(SESSION_COOKIE, await create_session(admin_conn, RAHUL, None))
     r = await client.get("/auth/me")
-    assert r.json() == {"email": "rahul@college.edu"}
+    assert r.json() == {
+        "email": "rahul@college.edu",
+        "community": "Dev college club",
+        "communities": [{"tenant_id": str(TENANT), "name": "Dev college club", "current": True}],
+    }
 
 
 async def test_me_without_session_is_rejected(client: httpx.AsyncClient) -> None:
@@ -177,3 +183,93 @@ async def test_guest_gets_not_found_without_an_llm_call(
     events = await answer_events(client, "zoya.guest@gmail.com", "Acme sponsor payment")
     assert events == [("sources", []), ("token", {"text": NOT_FOUND}), ("done", {})]
     assert llm_inputs == []
+
+
+# Multi-community sign-in (TESSERA_TENANT_IDS): one site, several tenants, one tenant per session.
+
+
+@pytest.fixture
+async def aditi_in_both(
+    admin_conn: AsyncConnection, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[None]:
+    await admin_conn.execute(
+        "INSERT INTO users (tenant_id, email) VALUES (%s, 'aditi@college.edu')", (OTHER_TENANT,)
+    )
+    monkeypatch.setenv("TESSERA_TENANT_IDS", f"{TENANT},{OTHER_TENANT}")
+    get_settings.cache_clear()
+    yield
+    await admin_conn.execute("DELETE FROM users WHERE tenant_id = %s", (OTHER_TENANT,))
+    get_settings.cache_clear()
+
+
+async def switch(client: httpx.AsyncClient, cookie: str, tenant: UUID) -> httpx.Response:
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, cookie)
+    return await client.post("/auth/switch", json={"tenant_id": str(tenant)})
+
+
+async def test_member_of_two_communities_lists_both_in_served_order(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_in_both: None
+) -> None:
+    communities = await communities_for(admin_conn, "Aditi@College.edu")
+    assert [c.tenant_id for c in communities] == [TENANT, OTHER_TENANT]
+
+
+async def test_a_community_the_site_does_not_serve_is_never_listed(
+    admin_conn: AsyncConnection, aditi_in_both: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TESSERA_TENANT_IDS", str(TENANT))
+    get_settings.cache_clear()
+    assert [c.tenant_id for c in await communities_for(admin_conn, "aditi@college.edu")] == [TENANT]
+
+
+async def test_switching_shows_only_the_new_communitys_documents(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_in_both: None
+) -> None:
+    cookie = await create_session(admin_conn, ADITI, "college.edu")
+    assert await search_titles(client, cookie, "rival roadmap") == []
+
+    r = await switch(client, cookie, OTHER_TENANT)
+    assert r.status_code == 204
+    new_cookie = r.cookies[SESSION_COOKIE]
+    assert await search_titles(client, new_cookie, "rival roadmap") == ["Rival plans"]
+    # Nothing from the first community comes along, not even what Aditi could open there.
+    assert await search_titles(client, new_cookie, "sponsor payment") == []
+
+
+async def test_switching_ends_the_old_session(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_in_both: None
+) -> None:
+    cookie = await create_session(admin_conn, ADITI, "college.edu")
+    assert (await switch(client, cookie, OTHER_TENANT)).status_code == 204
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, cookie)
+    assert (await client.get("/search", params={"q": "fest"})).status_code == 401
+
+
+async def test_cannot_switch_into_a_community_you_are_not_in(
+    client: httpx.AsyncClient, admin_conn: AsyncConnection, aditi_in_both: None
+) -> None:
+    cookie = await create_session(admin_conn, ZOYA, None)
+    assert (await switch(client, cookie, OTHER_TENANT)).status_code == 404
+
+
+async def test_cannot_switch_into_a_community_the_site_does_not_serve(
+    client: httpx.AsyncClient,
+    admin_conn: AsyncConnection,
+    aditi_in_both: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TESSERA_TENANT_IDS", str(TENANT))
+    get_settings.cache_clear()
+    cookie = await create_session(admin_conn, ADITI, "college.edu")
+    assert (await switch(client, cookie, OTHER_TENANT)).status_code == 404
+
+
+async def test_switching_needs_a_session_not_the_dev_header(client: httpx.AsyncClient) -> None:
+    r = await client.post(
+        "/auth/switch",
+        json={"tenant_id": str(OTHER_TENANT)},
+        headers={"X-Dev-User": "aditi@college.edu"},
+    )
+    assert r.status_code == 401

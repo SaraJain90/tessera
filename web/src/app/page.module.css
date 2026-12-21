@@ -52,6 +52,26 @@
   white-space: nowrap;
 }
 
+.community {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text);
+}
+
+select.community {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
 .signOut {
   flex: none;
   font: inherit;

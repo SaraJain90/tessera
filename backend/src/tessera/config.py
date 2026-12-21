@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     # One community per deployment for now (docs/decisions/0009).
     tenant_id: str = "00000000-0000-0000-0000-000000000001"
+    # Comma separated, most preferred first. Empty means only tenant_id (auth/communities.py).
+    tenant_ids: str = ""
 
     # Also trusts an X-Dev-User email header, for tests and scripts. Never on in production.
     dev_auth: bool = False

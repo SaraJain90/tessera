@@ -1,0 +1,40 @@
+"""Which of the communities this site serves a signed-in email belongs to."""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from psycopg import AsyncConnection
+
+from tessera.config import get_settings
+
+
+@dataclass(frozen=True)
+class Community:
+    tenant_id: UUID
+    name: str
+
+
+def served_tenants() -> list[UUID]:
+    """The communities this site signs people into, most preferred first.
+
+    TESSERA_TENANT_IDS lists them, comma separated. Without it the site serves only
+    TESSERA_TENANT_ID, as before.
+    """
+    settings = get_settings()
+    ids = [part.strip() for part in settings.tenant_ids.split(",") if part.strip()]
+    return [UUID(i) for i in ids] if ids else [UUID(settings.tenant_id)]
+
+
+async def communities_for(conn: AsyncConnection, email: str) -> list[Community]:
+    """Served communities that list this email as a member, in served order.
+
+    A community the site doesn't serve is never returned, even if the email is in it.
+    """
+    served = served_tenants()
+    cur = await conn.execute(
+        "SELECT t.id, t.name FROM users u JOIN tenants t ON t.id = u.tenant_id "
+        "WHERE u.email = %s AND u.tenant_id = ANY(%s)",
+        (email.lower(), served),
+    )
+    found = {row["id"]: Community(row["id"], row["name"]) for row in await cur.fetchall()}
+    return [found[t] for t in served if t in found]
