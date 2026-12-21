@@ -1,11 +1,16 @@
 import asyncio
 import logging
 import signal
+from datetime import timedelta
+from uuid import UUID
 
+import httpx
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from tessera.config import get_settings
+from tessera.config import Settings, get_settings
+from tessera.retrieval.embedder import Embedder
+from tessera.worker import sync
 from tessera.worker.queue import ChangeEvent, drain
 
 log = logging.getLogger("tessera.worker")
@@ -20,20 +25,52 @@ async def handle(conn: AsyncConnection, event: ChangeEvent) -> None:
     log.info("event id=%s kind=%s external_id=%s", event.id, event.kind, event.external_id)
 
 
+class Syncer:
+    """Runs one sync job at a time between queue events. The model loads on the first sync."""
+
+    def __init__(self, settings: Settings, client: httpx.AsyncClient) -> None:
+        self.settings = settings
+        self.client = client
+        self.tenant = UUID(settings.sync_tenant_id) if settings.sync_tenant_id else None
+        self.sources = sync.configured_sources(settings)
+        self.interval = timedelta(minutes=settings.sync_interval_minutes)
+        self._embedder: Embedder | None = None
+
+    async def run_one(self, conn: AsyncConnection) -> bool:
+        job = await sync.next_job(conn, self.tenant, self.sources, self.interval)
+        if job is None:
+            return False
+        if self._embedder is None:
+            self._embedder = Embedder()
+        await sync.run_job(conn, job, self.settings, self.client, self._embedder)
+        return True
+
+
 async def run(stop: asyncio.Event, idle_wait: float = IDLE_WAIT_SECONDS) -> None:
     settings = get_settings()
     url = settings.admin_database_url
     if not url:
         raise ValueError("database URL is not set")
-    async with await AsyncConnection.connect(url, row_factory=dict_row, autocommit=True) as work:
-        async with await AsyncConnection.connect(url, autocommit=True) as listener:
-            await listener.execute(f"LISTEN {CHANNEL}")
-            log.info("worker started")
-            while not stop.is_set():
-                if await drain(work, handle, settings.max_event_attempts):
-                    continue
-                async for _ in listener.notifies(timeout=idle_wait, stop_after=1):
-                    pass
+    async with (
+        httpx.AsyncClient(timeout=30) as client,
+        await AsyncConnection.connect(url, row_factory=dict_row, autocommit=True) as work,
+        await AsyncConnection.connect(url, autocommit=True) as listener,
+    ):
+        syncer = Syncer(settings, client)
+        await listener.execute(f"LISTEN {CHANNEL}")
+        log.info(
+            "worker started, syncing %s every %s minutes",
+            ", ".join(syncer.sources) or "nothing",
+            settings.sync_interval_minutes,
+        )
+        while not stop.is_set():
+            # Change events (permission changes first) always go before a slow full sync.
+            if await drain(work, handle, settings.max_event_attempts):
+                continue
+            if await syncer.run_one(work):
+                continue
+            async for _ in listener.notifies(timeout=idle_wait, stop_after=1):
+                pass
     log.info("worker stopped")
 
 

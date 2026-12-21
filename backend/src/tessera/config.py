@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     notion_mcp_client: str | None = None
     notion_mcp_tokens: dict[str, SecretStr] = {}
 
+    # Server-side sync (docs/decisions/0013). Only the worker needs these.
+    # The community the server crawls Drive and Notion into. Unset: no scheduled sync.
+    sync_tenant_id: str | None = None
+    # Minutes between scheduled syncs of each source. 0 turns the schedule off, "Sync now" stays.
+    sync_interval_minutes: int = 60
+    # Fernet key for connector_secrets. Losing it means reconnecting every login.
+    secrets_key: SecretStr | None = None
+
     groq_api_key: SecretStr | None = None
     groq_model: str | None = None
 

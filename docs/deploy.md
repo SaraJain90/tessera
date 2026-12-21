@@ -132,6 +132,49 @@ Add this line (02:30 server time, keeps 7 days in `~/backups`):
 30 2 * * * /home/ubuntu/tessera/infra/backup.sh >> /home/ubuntu/backup.log 2>&1
 ```
 
+## 9. Automatic sync of Drive and Notion
+
+The worker keeps the Udaan community up to date by itself: every hour, and when an admin presses
+**Sync now** (docs/decisions/0013). It needs the logins once.
+
+On the server:
+
+```
+cp backend/.env.sync.example backend/.env.sync
+docker compose -f docker-compose.prod.yml --env-file deploy.env run --rm worker \
+  python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+nano backend/.env.sync
+```
+
+Paste the printed key as `TESSERA_SECRETS_KEY`, and keep a copy somewhere safe. Copy the Google
+and Notion lines from your laptop's `backend/.env`. Then apply the migration and restart:
+
+```
+docker compose -f docker-compose.prod.yml --env-file deploy.env exec -T postgres \
+  psql -U tessera -d tessera -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/007_sync.sql
+docker compose -f docker-compose.prod.yml --env-file deploy.env up -d --build api worker
+docker logs -f tessera-worker-1
+```
+
+The log says `worker started, syncing google, notion every 60 minutes`, then runs the first sync.
+
+From now on the server owns the Notion logins. Don't run `make crawl-notion` from the laptop
+against the live database: Notion swaps the login on each use, and the two copies would lock each
+other out.
+
+**When a login expires** (the admin page shows it in red): log in again on the laptop
+(`make google-login` or `make notion-login`), copy the new line into `backend/.env.sync`, then
+save just that login and press **Sync now**:
+
+```
+docker compose -f docker-compose.prod.yml --env-file deploy.env up -d worker
+docker compose -f docker-compose.prod.yml --env-file deploy.env exec worker \
+  python -m tessera.dev.save_login google
+```
+
+Use `notion-install` for the Notion install, or `notion-member rehaan@gmail.com` for one member.
+Only that login changes; the others keep the copies the worker has been rotating.
+
 ## Updating
 
 ```

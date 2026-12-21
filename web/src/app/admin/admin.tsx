@@ -12,7 +12,14 @@ type SourceStats = {
   documents: number;
   chunks: number;
   last_synced: string | null;
+  last_attempt: string | null;
+  last_error: string | null;
+  notice: string | null;
+  sync_pending: boolean;
 };
+
+// Sources the server can crawl on its own. The demo corpus is loaded once, by the operator.
+const SYNCABLE = new Set(["google", "notion"]);
 type Group = { group_id: string; name: string };
 type Member = { user_id: string; email: string; is_admin: boolean; group_ids: string[] };
 type Overview = { community: string; sources: SourceStats[]; groups: Group[]; members: Member[] };
@@ -170,6 +177,26 @@ export function Admin() {
     setState("ready");
   }, []);
 
+  // While a sync runs, check every few seconds so the card updates by itself when it ends.
+  const syncing = overview?.sources.some((s) => s.sync_pending) ?? false;
+  useEffect(() => {
+    if (!syncing) return;
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [syncing, load]);
+
+  async function syncNow(source: string) {
+    setError(null);
+    setNotice(null);
+    const r = await fetch(`/api/admin/sources/${source}/sync`, { method: "POST" });
+    if (!r.ok) return setError(await readError(r));
+    setNotice(
+      `${SOURCE_NAMES[source] ?? source} will sync in a moment. New and changed documents, and ` +
+        "sharing changes, show up when it finishes.",
+    );
+    await load();
+  }
+
   useEffect(() => {
     // Runs once on open. setState happens after the fetch resolves, not during the effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -281,14 +308,39 @@ export function Admin() {
           ) : (
             <ul className={styles.sources}>
               {overview.sources.map((s) => (
-                <li key={s.source}>
-                  <Link href={`/admin/sources/${s.source}`} className={styles.source}>
-                    <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
-                    <span className={styles.sourceCount}>{s.documents}</span>
-                    <span className={styles.muted}>documents · {s.chunks} passages</span>
+                <li key={s.source} className={styles.source}>
+                  <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
+                  <span className={styles.sourceCount}>{s.documents}</span>
+                  <span className={styles.muted}>documents · {s.chunks} passages</span>
+                  {s.sync_pending ? (
+                    <span className={styles.synced} role="status">
+                      Syncing now…
+                    </span>
+                  ) : s.last_error ? (
+                    <span className={styles.syncError} role="alert">
+                      {s.last_error}
+                    </span>
+                  ) : (
                     <span className={styles.synced}>{ago(s.last_synced)}</span>
-                    <span className={styles.view}>View documents →</span>
-                  </Link>
+                  )}
+                  {s.notice && !s.sync_pending && (
+                    <span className={styles.syncNotice}>{s.notice}</span>
+                  )}
+                  <div className={styles.sourceActions}>
+                    <Link href={`/admin/sources/${s.source}`} className={styles.view}>
+                      View documents →
+                    </Link>
+                    {SYNCABLE.has(s.source) && (
+                      <button
+                        type="button"
+                        className={styles.syncButton}
+                        disabled={s.sync_pending}
+                        onClick={() => syncNow(s.source)}
+                      >
+                        {s.sync_pending ? "Queued" : "Sync now"}
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

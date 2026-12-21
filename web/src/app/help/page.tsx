@@ -114,7 +114,7 @@ export default function Help() {
               <li>Permissions are checked on every single search, in two separate places.</li>
               <li>
                 If you think you should see a document, ask its owner to share it with you in Drive
-                or Notion. Tessera follows at the next sync.
+                or Notion. Tessera follows at the next sync, within an hour.
               </li>
             </ul>
           </section>
@@ -143,8 +143,19 @@ export default function Help() {
             <ul>
               <li>
                 Each card shows how many documents came from Google Drive or Notion, and when the
-                last full sync finished. &ldquo;Never synced&rdquo; means no sync has finished since
-                sync times started being recorded.
+                last sync finished.
+              </li>
+              <li>
+                Tessera <strong>syncs on its own every hour</strong>. After adding or sharing a
+                document, press <strong>Sync now</strong> to bring it in straight away. The card
+                says &ldquo;Syncing now&hellip;&rdquo; and updates by itself when it&apos;s done.
+              </li>
+              <li>
+                A <strong>red message</strong> means the last sync failed, for example because a
+                login expired. Answers keep using what the last good sync saved until it&apos;s
+                fixed. A <strong>yellow note</strong> means the sync worked but left something out,
+                like a member whose Notion login expired: they get no Notion pages until they
+                reconnect.
               </li>
               <li>
                 Click a card to see <strong>every document&apos;s title and who can open it</strong>
@@ -183,7 +194,10 @@ export default function Help() {
           <section id="faq">
             <h2>Common questions</h2>
             <h3>I edited a document but the answer is old.</h3>
-            <p>Changes show up after the next sync of that source.</p>
+            <p>
+              Changes show up after the next sync, within an hour. An admin can press{" "}
+              <strong>Sync now</strong> on the Manage page to bring them in straight away.
+            </p>
             <h3>Can an admin read my private documents?</h3>
             <p>
               No. Admins see titles and who can open each document, never its text, unless it&apos;s

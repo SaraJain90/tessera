@@ -272,6 +272,10 @@ class SourceOut(BaseModel):
     documents: int
     chunks: int
     last_synced: datetime | None
+    last_attempt: datetime | None
+    last_error: str | None
+    notice: str | None
+    sync_pending: bool
 
 
 class GroupOut(BaseModel):
@@ -357,6 +361,15 @@ async def admin_source_documents(
     async with admin_scope(request, user) as conn:
         found = await admin.documents(conn, source)
     return [AdminDocumentOut(**{**vars(d), "access": list(d.access)}) for d in found]
+
+
+@app.post("/admin/sources/{source}/sync", status_code=202)
+async def admin_request_sync(
+    request: Request, source: str, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> dict[str, bool]:
+    async with admin_scope(request, user) as conn:
+        queued = await admin.request_sync(conn, source)
+    return {"queued": queued}
 
 
 @app.put("/admin/members")

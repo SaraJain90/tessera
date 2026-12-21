@@ -92,7 +92,7 @@
 
 .sources {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -107,8 +107,6 @@
 .source {
   height: 100%;
   color: var(--text);
-  text-decoration: none;
-  transition: border-color 0.15s;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -118,15 +116,65 @@
   border-radius: 14px;
 }
 
-.source:hover {
-  border-color: var(--accent);
-}
-
 .view {
-  margin-top: 12px;
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 500;
   color: var(--accent);
+  text-decoration: none;
+}
+
+.view:hover {
+  text-decoration: underline;
+}
+
+.sourceActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.syncButton {
+  flex: none;
+  min-height: 32px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.syncButton:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.syncButton:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.syncError {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.syncNotice {
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #7a4a00;
+  background: #fff4d6;
+  border-radius: 8px;
 }
 
 .sourceName {

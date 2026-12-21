@@ -34,6 +34,10 @@ class SourceStats:
     documents: int
     chunks: int
     last_synced: datetime | None
+    last_attempt: datetime | None
+    last_error: str | None
+    notice: str | None
+    sync_pending: bool
 
 
 @dataclass(frozen=True)
@@ -108,3 +112,9 @@ async def documents(conn: AsyncConnection, source: str) -> list[AdminDocument]:
     """Every live document from one source, with who can open it. Titles only, never text."""
     rows = await _call(conn, "SELECT * FROM tessera_admin_documents(%s)", (source,))
     return [AdminDocument(**{**r, "access": tuple(r["access"])}) for r in rows]
+
+
+async def request_sync(conn: AsyncConnection, source: str) -> bool:
+    """Queues a sync for the worker. False when one is already queued or running."""
+    [row] = await _call(conn, "SELECT tessera_admin_request_sync(%s) AS queued", (source,))
+    return row["queued"]

@@ -36,6 +36,11 @@ services:
     build: ./backend
     restart: unless-stopped
     command: python -m tessera.worker.main
+    # Sync settings and the logins to import once (docs/decisions/0013). Without the file the
+    # worker runs with no scheduled sync.
+    env_file:
+      - path: backend/.env.sync
+        required: false
     environment:
       TESSERA_ADMIN_DATABASE_URL: postgresql://tessera:${POSTGRES_PASSWORD}@postgres:5432/tessera
     volumes:
