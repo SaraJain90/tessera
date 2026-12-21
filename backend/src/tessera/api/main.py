@@ -2,14 +2,17 @@ import logging
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 import httpx
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse, StreamingResponse
+from psycopg import AsyncConnection
 from pydantic import BaseModel
 
+from tessera import admin
 from tessera.acl.principals import UserIdentity, load_identity, set_scope
 from tessera.answers.prompt import select_sources
 from tessera.answers.stream import answer_events
@@ -187,6 +190,7 @@ class CommunityOut(BaseModel):
 
 class Me(BaseModel):
     email: str
+    is_admin: bool
     community: str
     # Every community this email can switch to, the current one included.
     communities: list[CommunityOut]
@@ -197,7 +201,12 @@ async def me(request: Request, user: Annotated[UserIdentity, Depends(current_use
     async with request.app.state.pool.connection() as conn:
         communities = await communities_for(conn, user.email)
     current = next((c.name for c in communities if c.tenant_id == user.tenant_id), "")
-    return Me(email=user.email, community=current, communities=outs(communities, user))
+    return Me(
+        email=user.email,
+        is_admin=user.is_admin,
+        community=current,
+        communities=outs(communities, user),
+    )
 
 
 def outs(communities: list[Community], user: UserIdentity) -> list[CommunityOut]:
@@ -250,6 +259,98 @@ async def logout(
         async with request.app.state.pool.connection() as conn:
             await end_session(conn, tessera_session)
     response.delete_cookie(SESSION_COOKIE)
+
+
+class SourceOut(BaseModel):
+    source: str
+    documents: int
+    chunks: int
+    last_synced: datetime | None
+
+
+class GroupOut(BaseModel):
+    group_id: UUID
+    name: str
+
+
+class MemberOut(BaseModel):
+    user_id: UUID
+    email: str
+    is_admin: bool
+    group_ids: list[UUID]
+
+
+class AdminOverview(BaseModel):
+    community: str
+    sources: list[SourceOut]
+    groups: list[GroupOut]
+    members: list[MemberOut]
+
+
+class SetMember(BaseModel):
+    email: str
+    group_ids: list[UUID] = []
+
+
+def admin_only(user: Annotated[UserIdentity, Depends(current_user)]) -> UserIdentity:
+    # The site's own check. The database checks again inside every admin function.
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="admins only")
+    return user
+
+
+@asynccontextmanager
+async def admin_scope(request: Request, user: UserIdentity) -> AsyncIterator[AsyncConnection]:
+    async with request.app.state.pool.connection() as conn:
+        await set_scope(conn, user)
+        try:
+            yield conn
+        except admin.NotAdmin as e:
+            raise HTTPException(status_code=403, detail="admins only") from e
+        except admin.BadRequest as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        except admin.NotFound as e:
+            raise HTTPException(status_code=404, detail="no such member") from e
+        except admin.Refused as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@app.get("/admin/overview")
+async def admin_overview(
+    request: Request, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> AdminOverview:
+    async with admin_scope(request, user) as conn:
+        found = await admin.overview(conn)
+        cur = await conn.execute("SELECT name FROM tenants WHERE id = %s", (user.tenant_id,))
+        community = (await cur.fetchone())["name"]
+    return AdminOverview(
+        community=community,
+        sources=[SourceOut(**vars(s)) for s in found.sources],
+        groups=[GroupOut(group_id=g.group_id, name=g.name) for g in found.groups],
+        members=[
+            MemberOut(
+                user_id=m.user_id, email=m.email, is_admin=m.is_admin, group_ids=list(m.group_ids)
+            )
+            for m in found.members
+        ],
+    )
+
+
+@app.put("/admin/members")
+async def admin_set_member(
+    request: Request, body: SetMember, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> dict[str, UUID]:
+    async with admin_scope(request, user) as conn:
+        member = await admin.set_member(conn, body.email, body.group_ids)
+    return {"user_id": member}
+
+
+@app.delete("/admin/members/{user_id}", status_code=204)
+async def admin_remove_member(
+    request: Request, user_id: UUID, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> None:
+    async with admin_scope(request, user) as conn:
+        await admin.remove_member(conn, user_id)
 
 
 @app.get("/health")

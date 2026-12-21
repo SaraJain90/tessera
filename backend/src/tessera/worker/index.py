@@ -101,4 +101,11 @@ async def full_crawl(
     # Only reached when the whole crawl succeeded, so a failed run never deletes anything.
     async with conn.transaction():
         removed = await mark_missing_deleted(conn, tenant_id, connector.source, seen)
+        # Shown to admins as "last synced".
+        await conn.execute(
+            "INSERT INTO sync_cursors (tenant_id, source, last_success_at) "
+            "VALUES (%s, %s, now()) ON CONFLICT (tenant_id, source) "
+            "DO UPDATE SET last_success_at = EXCLUDED.last_success_at",
+            (tenant_id, connector.source),
+        )
     return len(seen), removed

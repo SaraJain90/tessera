@@ -1,0 +1,330 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+import { Logo } from "../logo";
+
+import styles from "./admin.module.css";
+
+type SourceStats = {
+  source: string;
+  documents: number;
+  chunks: number;
+  last_synced: string | null;
+};
+type Group = { group_id: string; name: string };
+type Member = { user_id: string; email: string; is_admin: boolean; group_ids: string[] };
+type Overview = { community: string; sources: SourceStats[]; groups: Group[]; members: Member[] };
+
+const SOURCE_NAMES: Record<string, string> = {
+  google: "Google Drive",
+  notion: "Notion",
+  github: "GitHub",
+  slack: "Slack",
+};
+
+function ago(iso: string | null): string {
+  if (!iso) return "Never synced";
+  const minutes = Math.round((Date.parse(iso) - Date.now()) / 60000);
+  const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  if (Math.abs(minutes) < 60) return `Synced ${format.format(minutes, "minute")}`;
+  if (Math.abs(minutes) < 60 * 24)
+    return `Synced ${format.format(Math.round(minutes / 60), "hour")}`;
+  return `Synced ${format.format(Math.round(minutes / (60 * 24)), "day")}`;
+}
+
+async function readError(r: Response): Promise<string> {
+  const body = await r.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : "Something went wrong. Try again.";
+}
+
+function GroupPicker({
+  groups,
+  chosen,
+  onChange,
+}: {
+  groups: Group[];
+  chosen: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  if (groups.length === 0) return <p className={styles.muted}>This community has no groups.</p>;
+  return (
+    <div className={styles.picker}>
+      {groups.map((g) => (
+        <label key={g.group_id} className={styles.check}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(g.group_id)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...chosen, g.group_id]
+                  : chosen.filter((id) => id !== g.group_id),
+              )
+            }
+          />
+          {g.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function MemberRow({
+  member,
+  groups,
+  onSave,
+  onRemove,
+}: {
+  member: Member;
+  groups: Group[];
+  onSave: (email: string, groupIds: string[]) => Promise<boolean>;
+  onRemove: (member: Member) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [chosen, setChosen] = useState(member.group_ids);
+  const names = groups.filter((g) => member.group_ids.includes(g.group_id)).map((g) => g.name);
+
+  return (
+    <li className={styles.member}>
+      <div className={styles.memberHead}>
+        <span className={styles.avatar} aria-hidden="true">
+          {member.email[0].toUpperCase()}
+        </span>
+        <span className={styles.email}>{member.email}</span>
+        {member.is_admin && <span className={styles.badge}>Admin</span>}
+        {!editing && (
+          <span className={styles.actions}>
+            {groups.length > 0 && (
+              <button type="button" className={styles.link} onClick={() => setEditing(true)}>
+                Edit groups
+              </button>
+            )}
+            {!member.is_admin && (
+              <button
+                type="button"
+                className={`${styles.link} ${styles.danger}`}
+                onClick={() => onRemove(member)}
+              >
+                Remove
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {editing ? (
+        <div className={styles.edit}>
+          <GroupPicker groups={groups} chosen={chosen} onChange={setChosen} />
+          <div className={styles.editButtons}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={async () => {
+                if (await onSave(member.email, chosen)) setEditing(false);
+              }}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => {
+                setChosen(member.group_ids);
+                setEditing(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        names.length > 0 && (
+          <div className={styles.chips}>
+            {names.map((n) => (
+              <span key={n} className={styles.chip}>
+                {n}
+              </span>
+            ))}
+          </div>
+        )
+      )}
+    </li>
+  );
+}
+
+export function Admin() {
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "signed-out" | "forbidden">("loading");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [newGroups, setNewGroups] = useState<string[]>([]);
+
+  const load = useCallback(async () => {
+    const r = await fetch("/api/admin/overview");
+    if (r.status === 401) return setState("signed-out");
+    if (r.status === 403) return setState("forbidden");
+    if (!r.ok) return setError(await readError(r));
+    setOverview(await r.json());
+    setState("ready");
+  }, []);
+
+  useEffect(() => {
+    // Runs once on open. setState happens after the fetch resolves, not during the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  async function save(memberEmail: string, groupIds: string[]): Promise<boolean> {
+    setError(null);
+    setNotice(null);
+    const r = await fetch("/api/admin/members", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: memberEmail, group_ids: groupIds }),
+    });
+    if (!r.ok) {
+      setError(await readError(r));
+      return false;
+    }
+    await load();
+    return true;
+  }
+
+  async function add(event: React.FormEvent) {
+    event.preventDefault();
+    const address = email.trim().toLowerCase();
+    if (!address) return;
+    if (await save(address, newGroups)) {
+      setNotice(`${address} can now sign in to ${overview?.community}.`);
+      setEmail("");
+      setNewGroups([]);
+    }
+  }
+
+  async function remove(member: Member) {
+    if (!window.confirm(`Remove ${member.email}? They lose access right away.`)) return;
+    setError(null);
+    setNotice(null);
+    const r = await fetch(`/api/admin/members/${member.user_id}`, { method: "DELETE" });
+    if (!r.ok) return setError(await readError(r));
+    setNotice(`${member.email} was removed and signed out.`);
+    await load();
+  }
+
+  if (state === "loading") return null;
+  if (state === "signed-out" || state === "forbidden") {
+    return (
+      <div className={styles.blocked}>
+        <h1>{state === "signed-out" ? "Sign in first" : "Admins only"}</h1>
+        <p>
+          {state === "signed-out"
+            ? "Sign in to manage your community."
+            : "Only admins of this community can open this page."}
+        </p>
+        <Link href="/" className={styles.primary}>
+          Back to Tessera
+        </Link>
+      </div>
+    );
+  }
+  if (!overview) return null;
+
+  const totalDocs = overview.sources.reduce((n, s) => n + s.documents, 0);
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <Link href="/" className={styles.brand}>
+          <Logo size={20} />
+          Tessera
+        </Link>
+        <Link href="/" className={styles.back}>
+          ← Back to search
+        </Link>
+      </header>
+
+      <main className={styles.main}>
+        <p className={styles.eyebrow}>Admin</p>
+        <h1 className={styles.title}>{overview.community}</h1>
+        <p className={styles.lede}>
+          {totalDocs} documents from {overview.sources.length}{" "}
+          {overview.sources.length === 1 ? "source" : "sources"} · {overview.members.length}{" "}
+          {overview.members.length === 1 ? "member" : "members"}
+        </p>
+
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className={styles.notice} role="status">
+            {notice}
+          </p>
+        )}
+
+        <section className={styles.section}>
+          <h2>Sources</h2>
+          <p className={styles.muted}>
+            Documents and their sharing come from these apps. Change who can see a file there, and
+            Tessera follows at the next sync.
+          </p>
+          {overview.sources.length === 0 ? (
+            <p className={styles.empty}>Nothing indexed yet.</p>
+          ) : (
+            <ul className={styles.sources}>
+              {overview.sources.map((s) => (
+                <li key={s.source} className={styles.source}>
+                  <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
+                  <span className={styles.sourceCount}>{s.documents}</span>
+                  <span className={styles.muted}>documents · {s.chunks} passages</span>
+                  <span className={styles.synced}>{ago(s.last_synced)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={styles.section}>
+          <h2>Members</h2>
+          <form className={styles.add} onSubmit={add}>
+            <label htmlFor="new-member" className={styles.label}>
+              Add someone by their Google email
+            </label>
+            <div className={styles.addRow}>
+              <input
+                id="new-member"
+                type="email"
+                className={styles.input}
+                placeholder="name@gmail.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <button type="submit" className={styles.primary}>
+                Add member
+              </button>
+            </div>
+            {overview.groups.length > 0 && (
+              <GroupPicker groups={overview.groups} chosen={newGroups} onChange={setNewGroups} />
+            )}
+          </form>
+
+          <ul className={styles.members}>
+            {overview.members.map((m) => (
+              <MemberRow
+                key={`${m.user_id}:${m.group_ids.join()}`}
+                member={m}
+                groups={overview.groups}
+                onSave={save}
+                onRemove={remove}
+              />
+            ))}
+          </ul>
+        </section>
+      </main>
+    </div>
+  );
+}

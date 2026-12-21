@@ -13,6 +13,8 @@ class UserIdentity:
     email: str
     group_ids: tuple[UUID, ...] = ()
     verified_domain: str | None = None
+    # Decides what the site shows. The database checks it again on every admin action.
+    is_admin: bool = False
 
 
 def user_principal(user_id: UUID) -> str:
@@ -56,7 +58,7 @@ async def load_identity(
     # that differ only by case.
     cur = await conn.execute(
         """
-        SELECT u.id, u.tenant_id, u.email, t.domains,
+        SELECT u.id, u.tenant_id, u.email, u.is_admin, t.domains,
                coalesce(array_agg(gm.group_id) FILTER (WHERE gm.group_id IS NOT NULL), '{}')
                    AS group_ids
         FROM users u
@@ -76,6 +78,7 @@ async def load_identity(
         email=row["email"],
         group_ids=tuple(row["group_ids"]),
         verified_domain=verified_domain(signed_in_domain, row["domains"]),
+        is_admin=row["is_admin"],
     )
 
 

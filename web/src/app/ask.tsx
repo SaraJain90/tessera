@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { type AnswerEvent, type Source, streamAnswer } from "@/lib/answer";
@@ -146,6 +147,7 @@ export function Ask() {
   // undefined while checking, null when signed out.
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [communities, setCommunities] = useState<Community[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
@@ -161,6 +163,7 @@ export function Ask() {
       .then((me) => {
         setEmail(me?.email ?? null);
         setCommunities(me?.communities ?? []);
+        setIsAdmin(me?.is_admin ?? false);
       })
       .catch(() => setEmail(null));
   }, []);
@@ -183,6 +186,9 @@ export function Ask() {
     });
     if (r.ok) {
       setCommunities((all) => all.map((c) => ({ ...c, current: c.tenant_id === tenantId })));
+      // Admin rights belong to one community, so ask again after moving.
+      const me = await fetch("/api/auth/me").then((m) => (m.ok ? m.json() : null));
+      setIsAdmin(me?.is_admin ?? false);
     } else if (r.status === 401) {
       setEmail(null);
     } else {
@@ -254,6 +260,11 @@ export function Ask() {
         </span>
         <div className={styles.account}>
           <CommunityMenu communities={communities} onSwitch={switchCommunity} />
+          {isAdmin && (
+            <Link href="/admin" className={styles.manage}>
+              Manage
+            </Link>
+          )}
           <span className={styles.avatar} aria-hidden="true">
             {email[0].toUpperCase()}
           </span>

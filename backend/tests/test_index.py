@@ -98,3 +98,34 @@ async def test_every_saved_chunk_has_an_embedding(
         (tenant_id,),
     )
     assert await cur.fetchone() == {"n": 1, "embedded": 1}
+
+
+async def last_synced(conn: AsyncConnection, tenant_id: UUID) -> datetime | None:
+    cur = await conn.execute(
+        "SELECT last_success_at FROM sync_cursors WHERE tenant_id = %s AND source = 'google'",
+        (tenant_id,),
+    )
+    row = await cur.fetchone()
+    return row["last_success_at"] if row else None
+
+
+class FailingDrive(FakeDrive):
+    async def crawl(self) -> AsyncIterator[SourceDocument]:
+        yield doc("a")
+        raise RuntimeError("Drive went away")
+
+
+async def test_a_finished_crawl_records_when_it_last_succeeded(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    assert await last_synced(admin_conn, tenant_id) is None
+    await full_crawl(admin_conn, FakeDrive([doc("a")]), FakeEmbedder(), tenant_id)
+    first = await last_synced(admin_conn, tenant_id)
+    assert first is not None
+
+    # A crawl that fails part way must not claim a fresh sync.
+    try:
+        await full_crawl(admin_conn, FailingDrive([]), FakeEmbedder(), tenant_id)
+    except RuntimeError:
+        pass
+    assert await last_synced(admin_conn, tenant_id) == first

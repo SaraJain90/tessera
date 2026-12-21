@@ -97,6 +97,7 @@ async def test_me_names_the_signed_in_user(
     r = await client.get("/auth/me")
     assert r.json() == {
         "email": "rahul@college.edu",
+        "is_admin": False,
         "community": "Dev college club",
         "communities": [{"tenant_id": str(TENANT), "name": "Dev college club", "current": True}],
     }
