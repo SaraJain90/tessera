@@ -21,7 +21,14 @@ type SourceStats = {
 // Sources the server can crawl on its own. The demo corpus is loaded once, by the operator.
 const SYNCABLE = new Set(["google", "notion"]);
 type Group = { group_id: string; name: string };
-type Member = { user_id: string; email: string; is_admin: boolean; group_ids: string[] };
+type Member = {
+  user_id: string;
+  email: string;
+  is_admin: boolean;
+  group_ids: string[];
+  // null: invited. No Google sign-in has proven this email exists and is theirs yet.
+  last_signed_in_at: string | null;
+};
 type Overview = { community: string; sources: SourceStats[]; groups: Group[]; members: Member[] };
 
 export const SOURCE_NAMES: Record<string, string> = {
@@ -101,6 +108,11 @@ function MemberRow({
         </span>
         <span className={styles.email}>{member.email}</span>
         {member.is_admin && <span className={styles.badge}>Admin</span>}
+        {!member.last_signed_in_at && (
+          <span className={styles.invited} title="They haven't signed in with Google yet">
+            Invited
+          </span>
+        )}
         {!editing && (
           <span className={styles.actions}>
             {groups.length > 0 && (
@@ -114,7 +126,7 @@ function MemberRow({
                 className={`${styles.link} ${styles.danger}`}
                 onClick={() => onRemove(member)}
               >
-                Remove
+                {member.last_signed_in_at ? "Remove" : "Cancel invite"}
               </button>
             )}
           </span>
@@ -167,6 +179,7 @@ export function Admin() {
   const [notice, setNotice] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [newGroups, setNewGroups] = useState<string[]>([]);
+  const [inviting, setInviting] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/overview");
@@ -222,21 +235,36 @@ export function Admin() {
   async function add(event: React.FormEvent) {
     event.preventDefault();
     const address = email.trim().toLowerCase();
-    if (!address) return;
-    if (await save(address, newGroups)) {
-      setNotice(`${address} can now sign in to ${overview?.community}.`);
-      setEmail("");
-      setNewGroups([]);
+    if (!address || inviting) return;
+    setInviting(true);
+    try {
+      if (await save(address, newGroups)) {
+        setNotice(
+          `${address} is invited to ${overview?.community}. They show as Invited until they ` +
+            "sign in with that Google account. An address with a typo can never sign in.",
+        );
+        setEmail("");
+        setNewGroups([]);
+      }
+    } finally {
+      setInviting(false);
     }
   }
 
   async function remove(member: Member) {
-    if (!window.confirm(`Remove ${member.email}? They lose access right away.`)) return;
+    const question = member.last_signed_in_at
+      ? `Remove ${member.email}? They lose access right away and are signed out.`
+      : `Cancel the invite for ${member.email}?`;
+    if (!window.confirm(question)) return;
     setError(null);
     setNotice(null);
     const r = await fetch(`/api/admin/members/${member.user_id}`, { method: "DELETE" });
     if (!r.ok) return setError(await readError(r));
-    setNotice(`${member.email} was removed and signed out.`);
+    setNotice(
+      member.last_signed_in_at
+        ? `${member.email} was removed and signed out.`
+        : `The invite for ${member.email} was cancelled.`,
+    );
     await load();
   }
 
@@ -351,7 +379,7 @@ export function Admin() {
           <h2>Members</h2>
           <form className={styles.add} onSubmit={add}>
             <label htmlFor="new-member" className={styles.label}>
-              Add someone by their Google email
+              Invite someone by their Google email
             </label>
             <div className={styles.addRow}>
               <input
@@ -363,8 +391,8 @@ export function Admin() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
-              <button type="submit" className={styles.primary}>
-                Add member
+              <button type="submit" className={styles.primary} disabled={inviting}>
+                {inviting ? "Inviting…" : "Invite"}
               </button>
             </div>
             {overview.groups.length > 0 && (

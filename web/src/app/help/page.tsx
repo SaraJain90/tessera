@@ -170,8 +170,10 @@ export default function Help() {
             <h3>Members</h3>
             <ul>
               <li>
-                <strong>Add member:</strong> type their Google email and tick their groups. They can
-                sign in straight away.
+                <strong>Invite:</strong> type their Google email and tick their groups. They show as{" "}
+                <strong>Invited</strong> until they first sign in with that Google account, which
+                proves the account is real and theirs. An address with a typo stays Invited and can
+                never sign in, so cancel it and invite the right one.
               </li>
               <li>
                 <strong>Edit groups:</strong> groups decide which group-shared documents someone can

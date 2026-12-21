@@ -33,6 +33,10 @@ add someone to a community.
   (`006_admin_documents.sql`). They never see document **text**: that still only reaches people
   the ACL allows, through search. Chosen so an admin can check that sharing came through as
   intended; the cost is that a private title ("Hostel warden contacts") is visible to admins.
+- Adding someone is an **invite** (`008_member_status.sql`). Tessera can't check that an email
+  exists (Google doesn't say, or anyone could test addresses), so a member counts as joined only
+  once a Google sign-in has proven the account is real and theirs (`users.last_signed_in_at`). A
+  typo stays Invited and can never sign in. The API may update that one column and nothing else.
 - Admins can't be removed through the site, so a community can't lose its last admin by accident.
 - A full crawl that finishes records `sync_cursors.last_success_at`. A crawl that fails part way
   does not.
