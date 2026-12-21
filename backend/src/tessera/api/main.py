@@ -10,7 +10,7 @@ import httpx
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse, StreamingResponse
 from psycopg import AsyncConnection
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from tessera import admin
 from tessera.acl.principals import UserIdentity, load_identity, set_scope
@@ -20,6 +20,15 @@ from tessera.auth.communities import Community, communities_for
 from tessera.auth.google_signin import LoginAttempt, SignInFailed, authorize_url, exchange_code
 from tessera.auth.id_token import GoogleKeys, InvalidIdToken, verify_id_token
 from tessera.auth.sessions import SESSION_LIFETIME, create_session, end_session, session_user
+from tessera.auth.signup import (
+    TICKET_LIFETIME,
+    BadName,
+    SignupExpired,
+    TooMany,
+    create_community,
+    create_ticket,
+    ticket_email,
+)
 from tessera.config import get_settings
 from tessera.db import make_pool
 from tessera.retrieval.embedder import Embedder
@@ -66,6 +75,7 @@ class SearchResponse(BaseModel):
 
 SESSION_COOKIE = "tessera_session"
 LOGIN_COOKIE = "tessera_login"
+SIGNUP_COOKIE = "tessera_signup"
 LOGIN_LIFETIME_SECONDS = 600
 
 
@@ -159,7 +169,20 @@ async def google_callback(
         # A member of several communities starts in the first one the site lists.
         communities = await communities_for(conn, google.email)
         if not communities:
-            raise HTTPException(status_code=403, detail="not a member of this community")
+            # No community yet: they may create one (docs/decisions/0015). No session, so
+            # they can't read anything until they do.
+            ticket = await create_ticket(conn, google.email, google.hosted_domain)
+            response = RedirectResponse("/start", status_code=303)
+            response.set_cookie(
+                SIGNUP_COOKIE,
+                ticket,
+                max_age=int(TICKET_LIFETIME.total_seconds()),
+                httponly=True,
+                samesite="lax",
+                secure=secure_cookies(),
+            )
+            response.delete_cookie(LOGIN_COOKIE)
+            return response
         user = await load_identity(conn, communities[0].tenant_id, google.email)
         if user is None:
             raise HTTPException(status_code=403, detail="not a member of this community")
@@ -259,6 +282,64 @@ async def switch_community(
     set_session_cookie(response, token)
 
 
+class SignupOut(BaseModel):
+    email: str
+
+
+@app.get("/auth/signup")
+async def signup_status(
+    request: Request, tessera_signup: Annotated[str | None, Cookie()] = None
+) -> SignupOut:
+    """Who is part way through sign-up. 401 when there is no live ticket."""
+    if not tessera_signup:
+        raise HTTPException(status_code=401, detail="sign in first")
+    async with request.app.state.pool.connection() as conn:
+        email = await ticket_email(conn, tessera_signup)
+    if email is None:
+        raise HTTPException(status_code=401, detail="sign-up expired, sign in again")
+    return SignupOut(email=email)
+
+
+class CreateCommunity(BaseModel):
+    name: str = Field(max_length=200)
+
+
+@app.post("/communities", status_code=201)
+async def new_community(
+    request: Request,
+    response: Response,
+    body: CreateCommunity,
+    tessera_signup: Annotated[str | None, Cookie()] = None,
+    tessera_session: Annotated[str | None, Cookie()] = None,
+) -> dict[str, UUID]:
+    """Creates a community with the caller as its admin, and signs them into it.
+
+    Works part way through sign-up, or for a member who wants another community. Either way
+    the email is one Google verified: the sign-up ticket's, or the session's.
+    """
+    async with request.app.state.pool.connection() as conn:
+        ticket = tessera_signup
+        old = await session_user(conn, tessera_session) if tessera_session else None
+        if old is not None:
+            ticket = await create_ticket(conn, old.email, old.signed_in_domain)
+        if not ticket:
+            raise HTTPException(status_code=401, detail="sign in first")
+        try:
+            made = await create_community(conn, ticket, body.name)
+        except SignupExpired as e:
+            raise HTTPException(status_code=401, detail="sign-up expired, sign in again") from e
+        except BadName as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        except TooMany as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        session = await create_session(conn, made.user_id, made.signed_in_domain)
+        if old is not None and tessera_session:
+            await end_session(conn, tessera_session)
+    set_session_cookie(response, session)
+    response.delete_cookie(SIGNUP_COOKIE)
+    return {"tenant_id": made.tenant_id}
+
+
 @app.post("/auth/logout", status_code=204)
 async def logout(
     request: Request,
@@ -269,6 +350,7 @@ async def logout(
         async with request.app.state.pool.connection() as conn:
             await end_session(conn, tessera_session)
     response.delete_cookie(SESSION_COOKIE)
+    response.delete_cookie(SIGNUP_COOKIE)
 
 
 class SourceOut(BaseModel):
@@ -369,6 +451,36 @@ async def admin_request_sync(
 ) -> dict[str, bool]:
     async with admin_scope(request, user) as conn:
         queued = await admin.request_sync(conn, source)
+    return {"queued": queued}
+
+
+class FolderOut(BaseModel):
+    folder_id: str
+    name: str | None
+    parent_ids: list[str]
+    chosen: bool
+
+
+class SetFolders(BaseModel):
+    # Empty: read the whole Drive.
+    folder_ids: list[str] = Field(default=[], max_length=500)
+
+
+@app.get("/admin/drive/folders")
+async def admin_drive_folders(
+    request: Request, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> list[FolderOut]:
+    async with admin_scope(request, user) as conn:
+        found = await admin.drive_folders(conn)
+    return [FolderOut(**{**vars(f), "parent_ids": list(f.parent_ids)}) for f in found]
+
+
+@app.put("/admin/drive/folders")
+async def admin_set_drive_folders(
+    request: Request, body: SetFolders, user: Annotated[UserIdentity, Depends(admin_only)]
+) -> dict[str, bool]:
+    async with admin_scope(request, user) as conn:
+        queued = await admin.set_drive_folders(conn, body.folder_ids)
     return {"queued": queued}
 
 

@@ -108,7 +108,6 @@ async def test_hosted_domain_from_google_grants_domain_docs(
 @pytest.mark.parametrize(
     ("email", "claims", "status"),
     [
-        pytest.param("stranger@gmail.com", {}, 403, id="not-a-member"),
         pytest.param("aditi@college.edu", {"nonce": "replayed"}, 401, id="wrong-nonce"),
         pytest.param("aditi@college.edu", {"email_verified": False}, 401, id="unverified"),
         pytest.param("aditi@college.edu", {"aud": "other-app"}, 401, id="wrong-audience"),

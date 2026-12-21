@@ -332,7 +332,10 @@ export function Admin() {
             Tessera follows at the next sync.
           </p>
           {overview.sources.length === 0 ? (
-            <p className={styles.empty}>Nothing indexed yet.</p>
+            <p className={styles.empty}>
+              Nothing connected yet. Connecting Google Drive from this page is coming next. Until
+              then, invite your members below.
+            </p>
           ) : (
             <ul className={styles.sources}>
               {overview.sources.map((s) => (
@@ -355,9 +358,16 @@ export function Admin() {
                     <span className={styles.syncNotice}>{s.notice}</span>
                   )}
                   <div className={styles.sourceActions}>
-                    <Link href={`/admin/sources/${s.source}`} className={styles.view}>
-                      View documents →
-                    </Link>
+                    <div className={styles.sourceLinks}>
+                      <Link href={`/admin/sources/${s.source}`} className={styles.view}>
+                        View documents →
+                      </Link>
+                      {s.source === "google" && (
+                        <Link href="/admin/drive-folders" className={styles.view}>
+                          Choose folders →
+                        </Link>
+                      )}
+                    </div>
                     {SYNCABLE.has(s.source) && (
                       <button
                         type="button"

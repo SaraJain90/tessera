@@ -208,3 +208,57 @@
     display: none;
   }
 }
+
+.createCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px 22px;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px dashed var(--border-strong);
+  border-radius: 16px;
+}
+
+.createCard:hover {
+  border-color: var(--accent);
+}
+
+.createCard strong {
+  color: var(--accent);
+}
+
+.createForm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 420px;
+  margin-top: 8px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+a.primary,
+a.brand {
+  text-decoration: none;
+}

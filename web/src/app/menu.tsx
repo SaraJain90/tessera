@@ -90,6 +90,9 @@ export function CommunityMenu({
               Manage {current.name}
             </Link>
           )}
+          <Link href="/start" role="menuitem" className={styles.communityItem}>
+            Create a community
+          </Link>
           <Link href="/help" role="menuitem" className={styles.communityItem}>
             Help and guide
           </Link>

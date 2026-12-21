@@ -131,6 +131,12 @@ export default function Help() {
               the Ask page, or go back to <strong>Your communities</strong>. The same menu has this
               guide.
             </p>
+            <p>
+              <strong>Create your own:</strong> sign in with Google. If you&apos;re not in any
+              community yet, Tessera asks you to name one, and you become its admin. Already a
+              member somewhere? Use <strong>Create a community</strong> on the home page or in the
+              menu. Each person can create up to 3.
+            </p>
           </section>
 
           <section id="admins">
@@ -156,6 +162,13 @@ export default function Help() {
                 fixed. A <strong>yellow note</strong> means the sync worked but left something out,
                 like a member whose Notion login expired: they get no Notion pages until they
                 reconnect.
+              </li>
+              <li>
+                On the Google Drive card, <strong>Choose folders</strong> picks what Tessera reads.
+                By default it reads every Google Doc the connected account can open. Pick folders
+                and it reads only those, plus everything inside them. Saving starts a sync, and docs
+                outside your folders leave search when it finishes. A new folder shows up in the
+                list after the next sync.
               </li>
               <li>
                 Click a card to see <strong>every document&apos;s title and who can open it</strong>

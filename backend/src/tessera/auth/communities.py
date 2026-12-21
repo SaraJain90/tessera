@@ -28,18 +28,21 @@ def served_tenants() -> list[UUID]:
 
 
 async def communities_for(conn: AsyncConnection, email: str) -> list[Community]:
-    """Served communities that list this email as a member, in served order.
+    """Served communities that list this email as a member.
 
-    A community the site doesn't serve is never returned, even if the email is in it.
+    The site serves the communities in its settings, in that order, then every community made
+    through sign-up (docs/decisions/0015), oldest first. Any other community is never returned,
+    even if the email is in it.
     """
     served = served_tenants()
     cur = await conn.execute(
         "SELECT t.id, t.name, u.is_admin FROM users u JOIN tenants t ON t.id = u.tenant_id "
-        "WHERE u.email = %s AND u.tenant_id = ANY(%s)",
+        "WHERE u.email = %s AND (u.tenant_id = ANY(%s) OR t.self_serve) "
+        "ORDER BY t.created_at, t.id",
         (email.lower(), served),
     )
-    found = {
-        row["id"]: Community(row["id"], row["name"], row["is_admin"])
-        for row in await cur.fetchall()
-    }
-    return [found[t] for t in served if t in found]
+    found = [Community(r["id"], r["name"], r["is_admin"]) for r in await cur.fetchall()]
+    listed = {c.tenant_id: c for c in found if c.tenant_id in served}
+    return [listed[t] for t in served if t in listed] + [
+        c for c in found if c.tenant_id not in listed
+    ]

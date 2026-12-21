@@ -23,7 +23,12 @@ export function Landing() {
           <a className={styles.signIn} href="/api/auth/google/login">
             Sign in with Google
           </a>
-          <p className={styles.note}>Works with Google Drive and Notion. GitHub and Discord are coming.</p>
+          <p className={styles.note}>
+            New here? Sign in with Google and create your own community in a minute.
+          </p>
+          <p className={styles.note}>
+            Works with Google Drive and Notion. GitHub and Discord are coming.
+          </p>
         </section>
 
         <div className={styles.panel}>

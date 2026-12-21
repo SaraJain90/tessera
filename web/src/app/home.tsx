@@ -113,6 +113,14 @@ export function Home() {
               </div>
             </li>
           ))}
+          <li>
+            <Link href="/start" className={styles.createCard}>
+              <strong>+ Create a community</strong>
+              <span className={styles.cardText}>
+                Start your own, connect its Google Drive, and invite people.
+              </span>
+            </Link>
+          </li>
         </ul>
 
         <p className={styles.footer}>
