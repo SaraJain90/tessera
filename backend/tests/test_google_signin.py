@@ -51,8 +51,10 @@ async def google(
     app.state.http = real_http
 
 
-async def start_login(client: httpx.AsyncClient, google: FakeGoogle) -> dict[str, str]:
-    r = await client.get("/auth/google/login")
+async def start_login(
+    client: httpx.AsyncClient, google: FakeGoogle, *, signup: bool = False
+) -> dict[str, str]:
+    r = await client.get("/auth/google/login", params={"signup": "true"} if signup else {})
     assert r.status_code == 307
     params = {k: v[0] for k, v in parse_qs(urlparse(r.headers["location"]).query).items()}
     google.challenge = params["code_challenge"]
@@ -60,9 +62,14 @@ async def start_login(client: httpx.AsyncClient, google: FakeGoogle) -> dict[str
 
 
 async def sign_in(
-    client: httpx.AsyncClient, google: FakeGoogle, email: str, **claims: Any
+    client: httpx.AsyncClient,
+    google: FakeGoogle,
+    email: str,
+    *,
+    signup: bool = False,
+    **claims: Any,
 ) -> httpx.Response:
-    params = await start_login(client, google)
+    params = await start_login(client, google, signup=signup)
     google.claims = {"email": email, "nonce": params["nonce"], **claims}
     return await client.get(
         "/auth/google/callback", params={"code": "one-time", "state": params["state"]}

@@ -86,6 +86,9 @@ SESSION_COOKIE = "tessera_session"
 LOGIN_COOKIE = "tessera_login"
 SIGNUP_COOKIE = "tessera_signup"
 CONNECT_COOKIE = "tessera_connect"
+# Set by the Sign up button, so the callback lands on "Create your community" even for someone
+# already in a community.
+INTENT_COOKIE = "tessera_intent"
 LOGIN_LIFETIME_SECONDS = 600
 
 
@@ -129,7 +132,7 @@ def secure_cookies() -> bool:
 
 
 @app.get("/auth/google/login")
-async def google_login() -> RedirectResponse:
+async def google_login(signup: bool = False) -> RedirectResponse:
     client_id, _ = signin_client()
     attempt = LoginAttempt.new()
     response = RedirectResponse(
@@ -144,6 +147,17 @@ async def google_login() -> RedirectResponse:
         samesite="lax",
         secure=secure_cookies(),
     )
+    if signup:
+        response.set_cookie(
+            INTENT_COOKIE,
+            "signup",
+            max_age=LOGIN_LIFETIME_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=secure_cookies(),
+        )
+    else:
+        response.delete_cookie(INTENT_COOKIE)
     return response
 
 
@@ -153,6 +167,7 @@ async def google_callback(
     code: str,
     state: str,
     tessera_login: Annotated[str | None, Cookie()] = None,
+    tessera_intent: Annotated[str | None, Cookie()] = None,
 ) -> RedirectResponse:
     client_id, client_secret = signin_client()
     attempt = LoginAttempt.from_cookie(tessera_login)
@@ -192,6 +207,7 @@ async def google_callback(
                 secure=secure_cookies(),
             )
             response.delete_cookie(LOGIN_COOKIE)
+            response.delete_cookie(INTENT_COOKIE)
             return response
         user = await load_identity(conn, communities[0].tenant_id, google.email)
         if user is None:
@@ -202,7 +218,9 @@ async def google_callback(
             "UPDATE users SET last_signed_in_at = now() WHERE id = %s", (user.user_id,)
         )
 
-    response = RedirectResponse("/", status_code=303)
+    # Came through Sign up while already in a community: offer to create another one.
+    response = RedirectResponse("/start" if tessera_intent == "signup" else "/", status_code=303)
+    response.delete_cookie(INTENT_COOKIE)
     set_session_cookie(response, session)
     response.delete_cookie(LOGIN_COOKIE)
     return response

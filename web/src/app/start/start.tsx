@@ -91,7 +91,7 @@ export function Start() {
                 ? "Your sign-up expired. Sign in again to carry on."
                 : "Sign in with Google first. If you're not in a community yet, you'll come back here to create one."}
             </p>
-            <a className={styles.primary} href="/api/auth/google/login">
+            <a className={styles.primary} href="/api/auth/google/login?signup=true">
               Sign in with Google
             </a>
           </>

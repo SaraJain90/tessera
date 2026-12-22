@@ -19,12 +19,17 @@ export function Landing() {
             Tessera answers questions from your Google Drive and Notion, with a citation for every
             claim. Each person searches only the pages they can already open.
           </p>
-          {/* A full page load, not fetch: the API sends the browser on to Google. */}
-          <a className={styles.signIn} href="/api/auth/google/login">
-            Sign in with Google
-          </a>
+          {/* Full page loads, not fetch: the API sends the browser on to Google. */}
+          <div className={styles.ctas}>
+            <a className={styles.signIn} href="/api/auth/google/login">
+              Sign in with Google
+            </a>
+            <a className={styles.signUp} href="/api/auth/google/login?signup=true">
+              Sign up and create a community
+            </a>
+          </div>
           <p className={styles.note}>
-            New here? Sign in with Google and create your own community in a minute.
+            Signing up uses your Google account too. You name your community and become its admin.
           </p>
           <p className={styles.note}>
             Works with Google Drive and Notion. GitHub and Discord are coming.

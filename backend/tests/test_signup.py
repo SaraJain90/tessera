@@ -13,6 +13,7 @@ from .test_google_signin import (
     FakeGoogle,
     google,  # noqa: F401  (fixture used by name)
     sign_in,
+    start_login,
 )
 
 pytestmark = requires_db
@@ -138,3 +139,31 @@ async def test_a_member_can_create_another_community_and_switch_back(
 async def test_the_api_role_cannot_read_tickets(app_conn: AsyncConnection) -> None:
     with pytest.raises(Exception, match="permission denied"):
         await app_conn.execute("SELECT * FROM signup_tickets")
+
+
+async def test_the_sign_up_button_takes_a_member_to_create_a_community(
+    client: httpx.AsyncClient,
+    google: FakeGoogle,  # noqa: F811
+) -> None:
+    r = await sign_in(client, google, "aditi@college.edu", signup=True)
+    assert (r.status_code, r.headers["location"]) == (303, "/start")
+    # Signed in as usual, so /start offers to create another community.
+    assert (await client.get("/auth/me")).json()["community"] == "Dev college club"
+
+
+async def test_the_sign_up_button_takes_a_newcomer_to_create_a_community(
+    client: httpx.AsyncClient,
+    google: FakeGoogle,  # noqa: F811
+) -> None:
+    r = await sign_in(client, google, FOUNDER, signup=True)
+    assert r.headers["location"] == "/start"
+    assert (await client.get("/auth/signup")).json() == {"email": FOUNDER}
+
+
+async def test_a_plain_sign_in_after_sign_up_was_abandoned_goes_home(
+    client: httpx.AsyncClient,
+    google: FakeGoogle,  # noqa: F811
+) -> None:
+    await start_login(client, google, signup=True)
+    r = await sign_in(client, google, "aditi@college.edu")
+    assert r.headers["location"] == "/"
