@@ -78,6 +78,19 @@ class GoogleDrive:
         # None: the whole Drive. Otherwise only docs directly inside one of these folders. The
         # caller passes the chosen folders already expanded with folders_within.
         self.only_in: set[str] | None = None
+        # At most this many docs per crawl, newest first. None: no limit.
+        self.limit: int | None = None
+        self.capped = False
+
+    @property
+    def notices(self) -> list[str]:
+        """For the admin page, after a crawl."""
+        if not self.capped:
+            return []
+        return [
+            f"This Drive has more than {self.limit} Google Docs. Tessera reads the {self.limit} "
+            "most recently changed. Choose folders to pick which ones."
+        ]
 
     async def list_folders(self) -> list[DriveFolder]:
         """Every folder the connected account can see, owned or shared with it."""
@@ -107,12 +120,21 @@ class GoogleDrive:
             "q": f"mimeType='{GOOGLE_DOC}' and trashed=false",
             "fields": f"nextPageToken,files({FILE_FIELDS})",
             "pageSize": "100",
+            # Newest first, so a limit keeps the docs people are working on now.
+            "orderBy": "modifiedTime desc",
         }
+        self.capped = False
+        read = 0
         while True:
             page = await self._get_json(FILES_URL, params)
             for f in page.get("files", []):
                 if self.only_in is not None and not self.only_in.intersection(f.get("parents", ())):
                     continue
+                if self.limit is not None and read >= self.limit:
+                    # One more doc than the limit: stop here and say so.
+                    self.capped = True
+                    return
+                read += 1
                 yield SourceDocument(
                     source="google",
                     external_id=f["id"],

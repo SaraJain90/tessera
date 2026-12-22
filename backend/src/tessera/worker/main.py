@@ -59,8 +59,8 @@ async def run(stop: asyncio.Event, idle_wait: float = IDLE_WAIT_SECONDS) -> None
         syncer = Syncer(settings, client)
         await listener.execute(f"LISTEN {CHANNEL}")
         log.info(
-            "worker started, syncing %s every %s minutes",
-            ", ".join(syncer.sources) or "nothing",
+            "worker started, syncing %s and every community that connected Drive, every %s minutes",
+            ", ".join(syncer.sources) or "nothing of its own",
             settings.sync_interval_minutes,
         )
         while not stop.is_set():

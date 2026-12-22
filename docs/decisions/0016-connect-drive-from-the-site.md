@@ -36,5 +36,11 @@ API must never be able to read saved logins, yet the API is what Google sends th
   Drive API must be enabled in the sign-in client's Google Cloud project.
 - `drive.readonly` is a restricted scope. While the app is in Testing mode, only test users can
   connect. Real public use needs Google's verification and a security assessment.
-- Scheduled syncs still cover only the server's own community. Step C makes the worker sync
-  every connected community, with a 500-document cap.
+- **Every connected community is scheduled.** The worker's list of due syncs is the server's
+  own community plus every row in `source_connections`. The one that has waited longest goes
+  first, and "Sync now" requests still go before all of them, so one community can't starve
+  another.
+- **At most 500 Google Docs per community** (`TESSERA_DRIVE_DOCUMENT_LIMIT`). Drive lists docs
+  newest first and the crawl stops at the limit. The card then says so and points to choosing
+  folders. Docs past the limit leave the index through the usual cleanup, so a 2-CPU server
+  stays responsive when someone connects a big Drive.

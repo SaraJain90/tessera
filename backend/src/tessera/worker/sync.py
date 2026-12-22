@@ -83,6 +83,7 @@ async def connect_drive(
     if not (refresh and client_id and client_secret):
         raise SyncProblem("Google Drive isn't connected yet. An admin can connect it here.")
     drive = GoogleDrive(client, client_id, client_secret, refresh)
+    drive.limit = s.drive_document_limit
     folders = await drive.list_folders()
     notices = await apply_folder_choice(conn, tenant_id, drive, folders)
     return Prepared(drive, notices)
@@ -247,10 +248,12 @@ async def sync_source(
             (problem_text(source, e), tenant_id, source),
         )
         return False
+    # Some crawlers only know what to say once they finished, like a Drive over its limit.
+    notices = prepared.notices + list(getattr(prepared.crawler, "notices", []))
     await conn.execute(
         "UPDATE sync_cursors SET last_error = NULL, notice = %s "
         "WHERE tenant_id = %s AND source = %s",
-        (" ".join(prepared.notices) or None, tenant_id, source),
+        (" ".join(notices) or None, tenant_id, source),
     )
     log.info("synced %s for %s: saved %d, marked %d deleted", source, tenant_id, saved, removed)
     return True
@@ -267,7 +270,7 @@ class SyncJob:
 async def next_job(
     conn: AsyncConnection, tenant_id: UUID | None, sources: list[str], interval: timedelta
 ) -> SyncJob | None:
-    """An admin's request first, then any source whose scheduled sync is due."""
+    """An admin's request first, then the scheduled sync that has waited longest."""
     cur = await conn.execute(
         """
         UPDATE sync_requests SET started_at = now()
@@ -285,18 +288,29 @@ async def next_job(
     row = await cur.fetchone()
     if row:
         return SyncJob(row["tenant_id"], row["source"], row["id"])
-    if tenant_id is None or interval <= timedelta(0):
+    if interval <= timedelta(0):
         return None
-    for source in sources:
-        cur = await conn.execute(
-            "SELECT last_attempt_at > now() - %s AS recent FROM sync_cursors "
-            "WHERE tenant_id = %s AND source = %s",
-            (interval, tenant_id, source),
+    # Due: the server's own community's sources, and every community that connected Drive on
+    # the site. The one that has waited longest goes first, so no community starves.
+    cur = await conn.execute(
+        """
+        WITH candidates AS (
+            SELECT %(tenant)s::uuid AS tenant_id, source
+            FROM unnest(%(sources)s::text[]) AS source
+            WHERE %(tenant)s::uuid IS NOT NULL
+            UNION
+            SELECT tenant_id, source FROM source_connections
         )
-        row = await cur.fetchone()
-        if not (row and row["recent"]):
-            return SyncJob(tenant_id, source)
-    return None
+        SELECT c.tenant_id, c.source FROM candidates c
+        LEFT JOIN sync_cursors s ON s.tenant_id = c.tenant_id AND s.source = c.source
+        WHERE s.last_attempt_at IS NULL OR s.last_attempt_at <= now() - %(interval)s
+        ORDER BY s.last_attempt_at NULLS FIRST, c.tenant_id, c.source
+        LIMIT 1
+        """,
+        {"tenant": tenant_id, "sources": sources, "interval": interval},
+    )
+    row = await cur.fetchone()
+    return SyncJob(row["tenant_id"], row["source"]) if row else None
 
 
 async def finish(conn: AsyncConnection, job: SyncJob) -> None:

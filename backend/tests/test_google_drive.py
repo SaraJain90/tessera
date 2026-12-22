@@ -1,4 +1,7 @@
+from typing import Any
+
 import httpx
+import pytest
 
 from tessera.connectors.base import SourcePrincipal
 from tessera.connectors.google_drive import (
@@ -120,3 +123,36 @@ async def test_a_doc_outside_the_chosen_folders_is_skipped_before_its_text_is_re
 
     assert [d.title for d in docs] == ["Budget"]
     assert exported == ["a"]
+
+
+# The per-community limit (docs/decisions/0016)
+
+
+def limit_handler(count: int) -> Any:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        if request.url.path.endswith("/export"):
+            return httpx.Response(200, text="text")
+        assert request.url.params["orderBy"] == "modifiedTime desc"
+        return httpx.Response(
+            200, json={"files": [file(f"d{i}", f"Doc {i}") for i in range(count)]}
+        )
+
+    return handler
+
+
+@pytest.mark.parametrize(("count", "capped"), [(3, True), (2, False)])
+async def test_a_drive_over_the_limit_reads_the_newest_and_says_so(
+    count: int, capped: bool
+) -> None:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(limit_handler(count))) as client:
+        drive = GoogleDrive(client, "id", "secret", "refresh")
+        drive.limit = 2
+        docs = [d async for d in drive.crawl()]
+
+    assert [d.title for d in docs] == ["Doc 0", "Doc 1"]
+    assert drive.capped is capped
+    assert bool(drive.notices) is capped
+    if capped:
+        assert "more than 2 Google Docs" in drive.notices[0]

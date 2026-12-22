@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # it can lock a new login but never read one. Only the worker gets the private key.
     # Generate both with `python -m tessera.dev.connect_keys`.
     connect_public_key: str | None = None
+    # Most Google Docs one community's Drive sync reads, newest first. Keeps a small server
+    # responsive when someone connects a big Drive. Choosing folders is how to pick others.
+    drive_document_limit: int = 500
     connect_private_key: SecretStr | None = None
 
     groq_api_key: SecretStr | None = None

@@ -291,3 +291,75 @@ async def test_saving_one_member_login_keeps_the_others(
         "aditi@gmail.com": "aditi-rotated",
         "rehaan@gmail.com": "rehaan-new",
     }
+
+
+# Every connected community is scheduled (step C of sign-up, docs/decisions/0016)
+
+
+async def connected(conn: AsyncConnection, tenant: UUID) -> None:
+    await conn.execute(
+        "INSERT INTO source_connections (tenant_id, source, account_email) "
+        "VALUES (%s, 'google', 'founder@gmail.com')",
+        (tenant,),
+    )
+
+
+async def attempted(conn: AsyncConnection, tenant: UUID, ago: str) -> None:
+    await conn.execute(
+        "INSERT INTO sync_cursors (tenant_id, source, last_attempt_at) "
+        "VALUES (%s, 'google', now() - %s::interval)",
+        (tenant, ago),
+    )
+
+
+async def test_a_community_that_connected_drive_gets_scheduled_syncs(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    hour = timedelta(hours=1)
+    await connected(admin_conn, tenant_id)
+    assert await sync.next_job(admin_conn, None, [], hour) == sync.SyncJob(tenant_id, "google")
+    await attempted(admin_conn, tenant_id, "5 minutes")
+    assert await sync.next_job(admin_conn, None, [], hour) is None
+
+
+async def test_the_community_that_waited_longest_goes_first(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    other = (
+        await (
+            await admin_conn.execute(
+                "INSERT INTO tenants (name) VALUES ('Waited longer') RETURNING id"
+            )
+        ).fetchone()
+    )["id"]
+    try:
+        for tenant, ago in ((tenant_id, "2 hours"), (other, "5 hours")):
+            await connected(admin_conn, tenant)
+            await attempted(admin_conn, tenant, ago)
+        job = await sync.next_job(admin_conn, None, [], timedelta(hours=1))
+        assert job == sync.SyncJob(other, "google")
+    finally:
+        await admin_conn.execute("DELETE FROM tenants WHERE id = %s", (other,))
+
+
+async def test_a_requested_sync_still_goes_before_scheduled_ones(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    await connected(admin_conn, tenant_id)
+    rid = await request(admin_conn, tenant_id)
+    job = await sync.next_job(admin_conn, None, [], timedelta(hours=1))
+    assert job.request_id == rid
+
+
+async def test_a_crawler_notice_after_the_crawl_reaches_the_admin_page(
+    admin_conn: AsyncConnection, tenant_id: UUID
+) -> None:
+    class OverLimit(FakeDrive):
+        notices = ["This Drive has more than 500 Google Docs."]
+
+    async def connect() -> sync.Prepared:
+        return sync.Prepared(OverLimit([]), ["A member's login expired."])
+
+    assert await sync.sync_source(admin_conn, tenant_id, "google", connect, FakeEmbedder())
+    notice = (await cursor(admin_conn, tenant_id))["notice"]
+    assert notice == "A member's login expired. This Drive has more than 500 Google Docs."
