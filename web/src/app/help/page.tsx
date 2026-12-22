@@ -64,8 +64,8 @@ export default function Help() {
               </li>
             </ol>
             <p>
-              If sign-in says you&apos;re not a member, ask your community&apos;s admin to add your
-              email.
+              Not in a community yet? Tessera offers to create one, or ask your community&apos;s
+              admin to invite your email and sign in again.
             </p>
           </section>
 
