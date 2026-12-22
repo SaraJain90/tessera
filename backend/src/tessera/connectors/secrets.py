@@ -14,6 +14,9 @@ from psycopg import AsyncConnection
 from pydantic import SecretStr
 
 GOOGLE_REFRESH = "google_refresh_token"
+# A JSON object of client_id and refresh_token, from connecting Drive on the site
+# (docs/decisions/0016). Takes the place of GOOGLE_REFRESH, which always used the env's client.
+GOOGLE_LOGIN = "google_login"
 NOTION_INSTALL = "notion_install_refresh_token"
 # A JSON object of member email -> MCP refresh token.
 NOTION_MEMBERS = "notion_member_refresh_tokens"

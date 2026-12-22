@@ -12,9 +12,11 @@ from psycopg import AsyncConnection
 
 from tessera.config import Settings
 from tessera.connectors.base import Crawler
-from tessera.connectors.google_drive import GoogleDrive
+from tessera.connectors.google_drive import DriveFolder, GoogleDrive, folders_within
 from tessera.connectors.notion import Notion, refresh_install_token, refresh_member_token
+from tessera.connectors.sealed import CannotOpen, open_sealed
 from tessera.connectors.secrets import (
+    GOOGLE_LOGIN,
     GOOGLE_REFRESH,
     NOTION_INSTALL,
     SecretStore,
@@ -46,17 +48,126 @@ class Prepared:
 Connect = Callable[[], Awaitable[Prepared]]
 
 
-async def connect_drive(client: httpx.AsyncClient, store: SecretStore, s: Settings) -> Prepared:
-    refresh = await store.get_or_import(
-        GOOGLE_REFRESH,
-        s.google_refresh_token.get_secret_value() if s.google_refresh_token else None,
+async def connect_drive(
+    conn: AsyncConnection,
+    tenant_id: UUID,
+    client: httpx.AsyncClient,
+    store: SecretStore,
+    s: Settings,
+    *,
+    env_login: bool = False,
+) -> Prepared:
+    """A Drive crawler for this community, with its own login.
+
+    env_login: may this community use the login from the server's settings file? Only the one
+    community the server was set up for (TESSERA_SYNC_TENANT_ID). Any other community gets only
+    a login its own admin connected on the site, so it can never read someone else's Drive.
+    """
+    await adopt_new_login(conn, tenant_id, store, s)
+    saved = await store.get(GOOGLE_LOGIN)
+    if saved:
+        login = json.loads(saved)
+        client_id, refresh = login["client_id"], login["refresh_token"]
+        client_secret = client_secret_for(client_id, s)
+    else:
+        refresh = None
+        if env_login:
+            refresh = await store.get_or_import(
+                GOOGLE_REFRESH,
+                s.google_refresh_token.get_secret_value() if s.google_refresh_token else None,
+            )
+        client_id = s.google_client_id
+        client_secret = (
+            s.google_client_secret.get_secret_value() if s.google_client_secret else None
+        )
+    if not (refresh and client_id and client_secret):
+        raise SyncProblem("Google Drive isn't connected yet. An admin can connect it here.")
+    drive = GoogleDrive(client, client_id, client_secret, refresh)
+    folders = await drive.list_folders()
+    notices = await apply_folder_choice(conn, tenant_id, drive, folders)
+    return Prepared(drive, notices)
+
+
+def client_secret_for(client_id: str, s: Settings) -> str:
+    """The secret of the Google app that issued a login. A refresh needs the same app."""
+    if client_id == s.signin_client_id and s.signin_client_secret:
+        return s.signin_client_secret.get_secret_value()
+    if client_id == s.google_client_id and s.google_client_secret:
+        return s.google_client_secret.get_secret_value()
+    raise SyncProblem(
+        "Drive was connected through a Google app this server isn't set up for. "
+        "The site operator needs to check the server's settings."
     )
-    if not (refresh and s.google_client_id and s.google_client_secret):
-        raise SyncProblem("Google Drive isn't connected to the server yet.")
-    drive = GoogleDrive(
-        client, s.google_client_id, s.google_client_secret.get_secret_value(), refresh
+
+
+async def adopt_new_login(
+    conn: AsyncConnection, tenant_id: UUID, store: SecretStore, s: Settings
+) -> None:
+    """Moves a login an admin just connected (locked by the API) into the worker's store."""
+    cur = await conn.execute(
+        "SELECT sealed FROM source_connections "
+        "WHERE tenant_id = %s AND source = 'google' AND sealed IS NOT NULL",
+        (tenant_id,),
     )
-    return Prepared(drive)
+    row = await cur.fetchone()
+    if row is None:
+        return
+    sealed = bytes(row["sealed"])
+    try:
+        login = open_sealed(
+            s.connect_private_key.get_secret_value() if s.connect_private_key else None, sealed
+        )
+    except CannotOpen as e:
+        raise SyncProblem(
+            "The new Drive login couldn't be opened. The site operator needs to check the "
+            "server's connect keys."
+        ) from e
+    await store.put(
+        GOOGLE_LOGIN,
+        json.dumps({"client_id": login["client_id"], "refresh_token": login["refresh_token"]}),
+    )
+    # Only if nobody connected again meanwhile, so a newer login is never thrown away.
+    await conn.execute(
+        "UPDATE source_connections SET sealed = NULL "
+        "WHERE tenant_id = %s AND source = 'google' AND sealed = %s",
+        (tenant_id, sealed),
+    )
+
+
+async def apply_folder_choice(
+    conn: AsyncConnection, tenant_id: UUID, drive: GoogleDrive, folders: list[DriveFolder]
+) -> list[str]:
+    """Saves the folder list for the admin page and limits the crawl to the admin's choice.
+
+    Returns notices for chosen folders the account can no longer see. Their docs drop out of the
+    index on this sync, which is what the admin would expect from a folder that is gone.
+    """
+    async with conn.transaction():
+        await conn.execute("DELETE FROM drive_folders WHERE tenant_id = %s", (tenant_id,))
+        async with conn.cursor() as cur:
+            await cur.executemany(
+                "INSERT INTO drive_folders (tenant_id, folder_id, name, parent_ids) "
+                "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                [(tenant_id, f.folder_id, f.name, list(f.parent_ids)) for f in folders],
+            )
+    cur = await conn.execute(
+        "SELECT folder_id FROM source_folders WHERE tenant_id = %s AND source = 'google'",
+        (tenant_id,),
+    )
+    chosen = {r["folder_id"] for r in await cur.fetchall()}
+    if not chosen:
+        drive.only_in = None
+        return []
+    tree = {f.folder_id: f.parent_ids for f in folders}
+    drive.only_in = folders_within(chosen & tree.keys(), tree)
+    missing = len(chosen - tree.keys())
+    if not missing:
+        return []
+    return [
+        f"{missing} chosen Drive folder{'s' if missing > 1 else ''} can no longer be found, so "
+        "nothing is read from "
+        f"{'them' if missing > 1 else 'it'}. It may have been deleted or unshared."
+    ]
 
 
 async def connect_notion(client: httpx.AsyncClient, store: SecretStore, s: Settings) -> Prepared:
@@ -195,6 +306,13 @@ async def finish(conn: AsyncConnection, job: SyncJob) -> None:
         )
 
 
+async def has_connection(conn: AsyncConnection, tenant_id: UUID) -> bool:
+    cur = await conn.execute(
+        "SELECT 1 FROM source_connections WHERE tenant_id = %s AND source = 'google'", (tenant_id,)
+    )
+    return await cur.fetchone() is not None
+
+
 def configured_sources(s: Settings) -> list[str]:
     """Sources this server has the app settings for. Their logins may still be missing."""
     found = []
@@ -215,15 +333,20 @@ async def run_job(
     sync_tenant = UUID(settings.sync_tenant_id) if settings.sync_tenant_id else None
 
     async def connect() -> Prepared:
-        # Logins belong to the one community the server syncs. Anything else has none.
-        if job.tenant_id != sync_tenant or job.source not in configured_sources(settings):
+        # The server's own logins belong to the one community it was set up for. Any other
+        # community syncs Drive only once its admin connected Drive on the site.
+        set_up_here = job.tenant_id == sync_tenant and job.source in configured_sources(settings)
+        connected = job.source == "google" and await has_connection(conn, job.tenant_id)
+        if not (set_up_here or connected):
             raise SyncProblem(
-                f"{SOURCE_NAMES.get(job.source, job.source)} isn't connected to the server for "
-                "this community."
+                f"{SOURCE_NAMES.get(job.source, job.source)} isn't connected for this "
+                "community yet."
             )
         store = SecretStore(conn, job.tenant_id, settings.secrets_key)
         if job.source == "google":
-            return await connect_drive(client, store, settings)
+            return await connect_drive(
+                conn, job.tenant_id, client, store, settings, env_login=job.tenant_id == sync_tenant
+            )
         return await connect_notion(client, store, settings)
 
     try:

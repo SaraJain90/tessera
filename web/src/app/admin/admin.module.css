@@ -128,6 +128,12 @@
   text-decoration: underline;
 }
 
+.sourceLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .sourceActions {
   display: flex;
   align-items: center;
@@ -524,4 +530,48 @@ a.docTitle:hover {
 
 .doc .chips {
   margin: 0;
+}
+
+.scope {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 0;
+  border: 0;
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree .muted {
+  margin-left: 4px;
+}
+
+.check input:disabled {
+  cursor: default;
+}
+
+.saveRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.inlineLink {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+a.syncButton {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }

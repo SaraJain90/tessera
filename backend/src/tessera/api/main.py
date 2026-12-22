@@ -17,7 +17,15 @@ from tessera.acl.principals import UserIdentity, load_identity, set_scope
 from tessera.answers.prompt import select_sources
 from tessera.answers.stream import answer_events
 from tessera.auth.communities import Community, communities_for
-from tessera.auth.google_signin import LoginAttempt, SignInFailed, authorize_url, exchange_code
+from tessera.auth.google_signin import (
+    DRIVE_READONLY,
+    LoginAttempt,
+    SignInFailed,
+    authorize_url,
+    drive_authorize_url,
+    exchange_code,
+    exchange_for_tokens,
+)
 from tessera.auth.id_token import GoogleKeys, InvalidIdToken, verify_id_token
 from tessera.auth.sessions import SESSION_LIFETIME, create_session, end_session, session_user
 from tessera.auth.signup import (
@@ -30,6 +38,7 @@ from tessera.auth.signup import (
     ticket_email,
 )
 from tessera.config import get_settings
+from tessera.connectors.sealed import seal
 from tessera.db import make_pool
 from tessera.retrieval.embedder import Embedder
 from tessera.retrieval.hybrid import hybrid_search
@@ -76,6 +85,7 @@ class SearchResponse(BaseModel):
 SESSION_COOKIE = "tessera_session"
 LOGIN_COOKIE = "tessera_login"
 SIGNUP_COOKIE = "tessera_signup"
+CONNECT_COOKIE = "tessera_connect"
 LOGIN_LIFETIME_SECONDS = 600
 
 
@@ -377,11 +387,18 @@ class MemberOut(BaseModel):
     last_signed_in_at: datetime | None
 
 
+class ConnectionOut(BaseModel):
+    source: str
+    account_email: str
+    connected_at: datetime
+
+
 class AdminOverview(BaseModel):
     community: str
     sources: list[SourceOut]
     groups: list[GroupOut]
     members: list[MemberOut]
+    connections: list[ConnectionOut]
 
 
 class SetMember(BaseModel):
@@ -425,6 +442,7 @@ async def admin_overview(
         sources=[SourceOut(**vars(s)) for s in found.sources],
         groups=[GroupOut(group_id=g.group_id, name=g.name) for g in found.groups],
         members=[MemberOut(**{**vars(m), "group_ids": list(m.group_ids)}) for m in found.members],
+        connections=[ConnectionOut(**vars(c)) for c in found.connections],
     )
 
 
@@ -452,6 +470,94 @@ async def admin_request_sync(
     async with admin_scope(request, user) as conn:
         queued = await admin.request_sync(conn, source)
     return {"queued": queued}
+
+
+def drive_connect_redirect_uri() -> str:
+    # Same site and proxy as sign-in, so the admin's session cookie comes along.
+    return get_settings().signin_redirect_uri.replace(
+        "/auth/google/callback", "/admin/drive/callback"
+    )
+
+
+def back_to_admin(outcome: str) -> RedirectResponse:
+    response = RedirectResponse(f"/admin?drive={outcome}", status_code=303)
+    response.delete_cookie(CONNECT_COOKIE)
+    return response
+
+
+@app.get("/admin/drive/connect")
+async def connect_drive(user: Annotated[UserIdentity, Depends(admin_only)]) -> RedirectResponse:
+    """Sends an admin to Google to give this community read-only access to their Drive."""
+    if not get_settings().connect_public_key:
+        return back_to_admin("unavailable")
+    client_id, _ = signin_client()
+    attempt = LoginAttempt.new()
+    response = RedirectResponse(
+        drive_authorize_url(attempt, client_id, drive_connect_redirect_uri())
+    )
+    # Tied to the community, so switching communities part way can't connect the wrong one.
+    response.set_cookie(
+        CONNECT_COOKIE,
+        f"{user.tenant_id}.{attempt.to_cookie()}",
+        max_age=LOGIN_LIFETIME_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=secure_cookies(),
+    )
+    return response
+
+
+@app.get("/admin/drive/callback")
+async def connect_drive_callback(
+    request: Request,
+    user: Annotated[UserIdentity, Depends(admin_only)],
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    tessera_connect: Annotated[str | None, Cookie()] = None,
+) -> RedirectResponse:
+    if error or not code or not state:
+        return back_to_admin("cancelled")
+    tenant, _, rest = (tessera_connect or "").partition(".")
+    attempt = LoginAttempt.from_cookie(rest)
+    if (
+        attempt is None
+        or tenant != str(user.tenant_id)
+        or not secrets.compare_digest(attempt.state, state)
+    ):
+        return back_to_admin("expired")
+    public_key = get_settings().connect_public_key
+    if not public_key:
+        return back_to_admin("unavailable")
+    client_id, client_secret = signin_client()
+    try:
+        tokens = await exchange_for_tokens(
+            request.app.state.http,
+            code,
+            attempt.verifier,
+            client_id=client_id,
+            client_secret=client_secret,
+            redirect_uri=drive_connect_redirect_uri(),
+        )
+        google = await verify_id_token(
+            tokens.get("id_token", ""),
+            keys=request.app.state.google_keys,
+            client_id=client_id,
+            nonce=attempt.nonce,
+        )
+    except (SignInFailed, InvalidIdToken) as e:
+        logger.warning("drive connect rejected: %s", e)
+        return back_to_admin("failed")
+    # Google lets people untick the Drive box on its consent screen.
+    if DRIVE_READONLY not in str(tokens.get("scope", "")).split():
+        return back_to_admin("no-drive")
+    refresh = tokens.get("refresh_token")
+    if not isinstance(refresh, str):
+        return back_to_admin("failed")
+    sealed = seal(public_key, {"client_id": client_id, "refresh_token": refresh})
+    async with admin_scope(request, user) as conn:
+        await admin.connect_source(conn, "google", google.email, sealed)
+    return back_to_admin("connected")
 
 
 class FolderOut(BaseModel):

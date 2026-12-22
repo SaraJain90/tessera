@@ -29,7 +29,42 @@ type Member = {
   // null: invited. No Google sign-in has proven this email exists and is theirs yet.
   last_signed_in_at: string | null;
 };
-type Overview = { community: string; sources: SourceStats[]; groups: Group[]; members: Member[] };
+type Connection = { source: string; account_email: string; connected_at: string };
+type Overview = {
+  community: string;
+  sources: SourceStats[];
+  groups: Group[];
+  members: Member[];
+  connections: Connection[];
+};
+
+// What the page says after Google sends the admin back from connecting Drive.
+const DRIVE_OUTCOMES: Record<string, { ok: boolean; text: string }> = {
+  connected: {
+    ok: true,
+    text:
+      "Google Drive is connected. The first sync has started, and docs show up when it " +
+      "finishes. A big Drive takes a few minutes.",
+  },
+  cancelled: { ok: true, text: "Connecting Google Drive was cancelled. Nothing changed." },
+  expired: { ok: false, text: "That attempt expired. Press Connect Google Drive again." },
+  "no-drive": {
+    ok: false,
+    text:
+      "Google didn't give Tessera access to Drive. Connect again and tick the box that lets " +
+      "Tessera see your Google Drive files.",
+  },
+  failed: { ok: false, text: "Google didn't accept the connection. Try again." },
+  unavailable: {
+    ok: false,
+    text:
+      "Connecting Drive isn't set up on this server yet. The site operator needs to add the " +
+      "connect keys.",
+  },
+};
+
+// A plain link, not fetch: the API sends the browser on to Google.
+const CONNECT_DRIVE = "/api/admin/drive/connect";
 
 export const SOURCE_NAMES: Record<string, string> = {
   google: "Google Drive",
@@ -191,7 +226,12 @@ export function Admin() {
   }, []);
 
   // While a sync runs, check every few seconds so the card updates by itself when it ends.
-  const syncing = overview?.sources.some((s) => s.sync_pending) ?? false;
+  const syncing =
+    (overview?.sources.some((s) => s.sync_pending) ||
+      // Connected, first sync not started yet.
+      (overview?.connections.some((c) => c.source === "google") &&
+        !overview?.sources.some((s) => s.source === "google"))) ??
+    false;
   useEffect(() => {
     if (!syncing) return;
     const timer = setInterval(load, 5000);
@@ -211,8 +251,14 @@ export function Admin() {
   }
 
   useEffect(() => {
+    // Back from connecting Drive: say how it went once, then tidy the address.
+    const outcome = DRIVE_OUTCOMES[new URLSearchParams(window.location.search).get("drive") ?? ""];
+    if (outcome) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      (outcome.ok ? setNotice : setError)(outcome.text);
+      window.history.replaceState(null, "", "/admin");
+    }
     // Runs once on open. setState happens after the fetch resolves, not during the effect.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
@@ -266,6 +312,27 @@ export function Admin() {
         : `The invite for ${member.email} was cancelled.`,
     );
     await load();
+  }
+
+  // A Drive connected moments ago has no sync record yet. Show its card straight away.
+  const driveConnected =
+    overview?.connections.some((c) => c.source === "google") ||
+    overview?.sources.some((s) => s.source === "google");
+  const sources: SourceStats[] = [...(overview?.sources ?? [])];
+  if (
+    overview?.connections.some((c) => c.source === "google") &&
+    !sources.some((s) => s.source === "google")
+  ) {
+    sources.unshift({
+      source: "google",
+      documents: 0,
+      chunks: 0,
+      last_synced: null,
+      last_attempt: null,
+      last_error: null,
+      notice: null,
+      sync_pending: true,
+    });
   }
 
   if (state === "loading") return null;
@@ -331,14 +398,24 @@ export function Admin() {
             Documents and their sharing come from these apps. Change who can see a file there, and
             Tessera follows at the next sync.
           </p>
-          {overview.sources.length === 0 ? (
-            <p className={styles.empty}>
-              Nothing connected yet. Connecting Google Drive from this page is coming next. Until
-              then, invite your members below.
-            </p>
-          ) : (
-            <ul className={styles.sources}>
-              {overview.sources.map((s) => (
+          <ul className={styles.sources}>
+            {!driveConnected && (
+              <li className={styles.source}>
+                <span className={styles.sourceName}>Google Drive</span>
+                <span className={styles.muted}>
+                  Not connected. Connect the Google account whose Drive this community should read.
+                  Tessera only reads. It never changes your files.
+                </span>
+                <div className={styles.sourceActions}>
+                  <a href={CONNECT_DRIVE} className={styles.syncButton}>
+                    Connect Google Drive
+                  </a>
+                </div>
+              </li>
+            )}
+            {sources.map((s) => {
+              const connection = overview.connections.find((c) => c.source === s.source);
+              return (
                 <li key={s.source} className={styles.source}>
                   <span className={styles.sourceName}>{SOURCE_NAMES[s.source] ?? s.source}</span>
                   <span className={styles.sourceCount}>{s.documents}</span>
@@ -356,6 +433,14 @@ export function Admin() {
                   )}
                   {s.notice && !s.sync_pending && (
                     <span className={styles.syncNotice}>{s.notice}</span>
+                  )}
+                  {connection && (
+                    <span className={styles.muted}>
+                      Connected as {connection.account_email} ·{" "}
+                      <a href={CONNECT_DRIVE} className={styles.inlineLink}>
+                        Reconnect
+                      </a>
+                    </span>
                   )}
                   <div className={styles.sourceActions}>
                     <div className={styles.sourceLinks}>
@@ -380,9 +465,9 @@ export function Admin() {
                     )}
                   </div>
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
         </section>
 
         <section className={styles.section}>

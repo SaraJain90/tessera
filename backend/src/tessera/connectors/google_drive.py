@@ -1,5 +1,6 @@
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from tessera.connectors.base import SourceDocument, SourcePrincipal
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 FILES_URL = "https://www.googleapis.com/drive/v3/files"
 GOOGLE_DOC = "application/vnd.google-apps.document"
+FOLDER = "application/vnd.google-apps.folder"
 FILE_FIELDS = (
     "id,name,webViewLink,modifiedTime,parents,"
     "permissions(type,emailAddress,domain,allowFileDiscovery,deleted)"
@@ -32,6 +34,35 @@ def principals_from_permissions(permissions: list[dict[str, Any]]) -> tuple[Sour
     return tuple(found)
 
 
+@dataclass(frozen=True)
+class DriveFolder:
+    folder_id: str
+    name: str
+    parent_ids: tuple[str, ...] = ()
+
+
+def folders_within(chosen: Collection[str], folders: Mapping[str, Collection[str]]) -> set[str]:
+    """The chosen folders plus every folder inside them, at any depth.
+
+    folders maps each folder id to its parent ids. A folder can have several parents, and Drive
+    can in rare cases report a cycle, so this walks down from the chosen ones and stops at
+    folders it has already seen.
+    """
+    children: dict[str, list[str]] = {}
+    for folder_id, parents in folders.items():
+        for parent in parents:
+            children.setdefault(parent, []).append(folder_id)
+    found: set[str] = set()
+    todo = list(chosen)
+    while todo:
+        folder_id = todo.pop()
+        if folder_id in found:
+            continue
+        found.add(folder_id)
+        todo.extend(children.get(folder_id, ()))
+    return found
+
+
 class GoogleDrive:
     source = "google"
 
@@ -44,9 +75,34 @@ class GoogleDrive:
         self._refresh_token = refresh_token
         self._access_token: str | None = None
         self._expires_at = 0.0
+        # None: the whole Drive. Otherwise only docs directly inside one of these folders. The
+        # caller passes the chosen folders already expanded with folders_within.
+        self.only_in: set[str] | None = None
+
+    async def list_folders(self) -> list[DriveFolder]:
+        """Every folder the connected account can see, owned or shared with it."""
+        params = {
+            "q": f"mimeType='{FOLDER}' and trashed=false",
+            "fields": "nextPageToken,files(id,name,parents)",
+            "pageSize": "1000",
+        }
+        found: list[DriveFolder] = []
+        while True:
+            page = await self._get_json(FILES_URL, params)
+            found.extend(
+                DriveFolder(f["id"], f["name"], tuple(f.get("parents", ())))
+                for f in page.get("files", [])
+            )
+            if "nextPageToken" not in page:
+                return found
+            params["pageToken"] = page["nextPageToken"]
 
     async def crawl(self) -> AsyncIterator[SourceDocument]:
-        """Every Google Doc the connected account can open. Other file types are not indexed."""
+        """Every Google Doc the account can open, or only those in self.only_in.
+
+        Other file types are not indexed. A doc outside the chosen folders is skipped before its
+        text is downloaded, and the full crawl then marks it deleted if it was indexed before.
+        """
         params = {
             "q": f"mimeType='{GOOGLE_DOC}' and trashed=false",
             "fields": f"nextPageToken,files({FILE_FIELDS})",
@@ -55,6 +111,8 @@ class GoogleDrive:
         while True:
             page = await self._get_json(FILES_URL, params)
             for f in page.get("files", []):
+                if self.only_in is not None and not self.only_in.intersection(f.get("parents", ())):
+                    continue
                 yield SourceDocument(
                     source="google",
                     external_id=f["id"],

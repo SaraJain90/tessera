@@ -164,6 +164,12 @@ export default function Help() {
                 reconnect.
               </li>
               <li>
+                <strong>Connect Google Drive</strong> on the Manage page. Pick the Google account
+                whose Drive the community should read, and tick the box that lets Tessera see your
+                Drive files. Tessera only reads, never changes anything. The first sync starts
+                straight away. To use another account, press <strong>Reconnect</strong>.
+              </li>
+              <li>
                 On the Google Drive card, <strong>Choose folders</strong> picks what Tessera reads.
                 By default it reads every Google Doc the connected account can open. Pick folders
                 and it reads only those, plus everything inside them. Saving starts a sync, and docs

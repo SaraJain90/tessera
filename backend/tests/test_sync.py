@@ -219,7 +219,9 @@ async def test_a_request_for_a_community_without_logins_finishes_with_a_reason(
     settings = Settings(_env_file=None, sync_tenant_id=None)
     async with httpx.AsyncClient() as client:
         await sync.run_job(admin_conn, job, settings, client, FakeEmbedder())
-    assert "isn't connected to the server" in (await cursor(admin_conn, tenant_id))["last_error"]
+    assert (
+        "isn't connected for this community" in (await cursor(admin_conn, tenant_id))["last_error"]
+    )
     cur = await admin_conn.execute("SELECT finished_at FROM sync_requests WHERE id = %s", (rid,))
     assert (await cur.fetchone())["finished_at"] is not None
 

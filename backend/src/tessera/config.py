@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # Fernet key for connector_secrets. Losing it means reconnecting every login.
     secrets_key: SecretStr | None = None
 
+    # Connecting sources from the site (docs/decisions/0016). The API gets only the public key, so
+    # it can lock a new login but never read one. Only the worker gets the private key.
+    # Generate both with `python -m tessera.dev.connect_keys`.
+    connect_public_key: str | None = None
+    connect_private_key: SecretStr | None = None
+
     groq_api_key: SecretStr | None = None
     groq_model: str | None = None
 
